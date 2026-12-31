@@ -2600,14 +2600,33 @@ async function getToken(silent) {
   });
 }
 
+async function driveGet(token, id) {
+  const r = await fetch('https://www.googleapis.com/drive/v3/files/' + id + '?fields=id,modifiedTime,size', {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('Drive: ' + r.status);
+  return await r.json();
+}
+
 async function driveFind(token) {
+  // المعرّف محفوظ عندنا: بنسأل عليه مباشرة (أسرع وأدق من البحث بالاسم)
+  const saved = DB.settings && DB.settings.driveFileId;
+  if (saved) {
+    const f = await driveGet(token, saved);
+    if (f) return f;
+  }
   const q = encodeURIComponent(`name='${SYNC.fileName}'`);
-  const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&spaces=drive&fields=files(id,modifiedTime,size)&orderBy=modifiedTime desc', {
+  const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&fields=files(id,modifiedTime,size)&orderBy=modifiedTime desc&pageSize=20', {
     headers: { Authorization: 'Bearer ' + token }
   });
   if (!r.ok) throw new Error('Drive: ' + r.status);
   const j = await r.json();
-  return (j.files && j.files.length) ? j.files[0] : null;
+  const files = (j.files || []).filter(f => f && f.id);
+  if (!files.length) return null;
+  DB.settings = DB.settings || {};
+  DB.settings.driveFileId = files[0].id;
+  return files[0];
 }
 
 async function driveUpload(token, content) {
@@ -2630,6 +2649,9 @@ async function driveUpload(token, content) {
   });
   if (!r.ok) throw new Error('إنشاء: ' + r.status);
   const j = await r.json();
+  DB.settings = DB.settings || {};
+  DB.settings.driveFileId = j.id;   // نفتكر الملف عشان المرة الجاية نعدّله هو نفسه
+  saveDB(true);
   return j.id;
 }
 
