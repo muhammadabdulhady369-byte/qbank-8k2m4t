@@ -882,7 +882,7 @@ ACT = function (act, d, el) {   // eslint-disable-line
    4) مولّد الامتحان
    ============================================================ */
 const grade0 = p => (p && p.questions && p.questions[0] && p.questions[0].grade) || 'p6';
-const PACK_SRC = { 'm2-assess': 'assess', 'm3-assess': 'assess', 'p4-assess': 'assess', 'p6-assess': 'assess', 'u1u2': 'teacher' };
+const PACK_SRC = { 'm2-assess': 'assess', 'm3-assess': 'assess', 'p4-assess': 'assess', 'p6-assess': 'assess', 'u1u2': 'teacher', 'm1-moasser': 'moasser', 'p6-moasser': 'moasser' };
 const SRC_LABEL = { assess: 'تقييمات الوزارة', teacher: 'ملفات المستر', maaser: 'المعاصر', moasser: 'المعاصر', book: 'كتب الوزارة', manual: 'أسئلتك', other: 'مصادر تانية' };
 const srcLabel = s => SRC_LABEL[s] || (s && s !== 'other' ? s : SRC_LABEL.other);
 const scopeKey = (u, l) => u + '||' + l;
@@ -1571,12 +1571,18 @@ const _normQ = t => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
 ACT2.packimport = async d => {
   const id = d && d.id; if (!id) return;
   toast('بيستورد…');
-  let totalAdded = 0, totalUpdated = 0;
+  let totalAdded = 0, totalUpdated = 0, totalRemoved = 0;
+  let packKeys = null, packSrc = null, packGrades = null;
   for (let pass = 0; pass < 4; pass++) {
   try {
     const r = await fetch('packs/' + id + '.json?_=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('http ' + r.status);
     const pack = await r.json();
+    if (!packKeys) {
+      packKeys = new Set(); packGrades = new Set();
+      packSrc = pack.source || PACK_SRC[id] || 'other';
+      (pack.questions || []).forEach(q => { if (q && q.text) { packKeys.add(_normQ(q.text)); if (q.grade) packGrades.add(q.grade); } });
+    }
     const byKey = new Map(DB.questions.map(q => [_normQ(q.text) + '|' + q.grade, q]));
     let added = 0, updated = 0;
     (pack.questions || []).forEach(q => {
@@ -1629,7 +1635,17 @@ ACT2.packimport = async d => {
     break;
   }
   }
-  toast('دخل ' + totalAdded + ' سؤال' + (totalUpdated ? ' · اتحدّث ' + totalUpdated : ''));
+  if (packKeys && packKeys.size && packSrc && packSrc !== 'other' && packGrades.size) {
+    const before = DB.questions.length;
+    DB.questions = DB.questions.filter(q => {
+      if (q.source !== packSrc) return true;
+      if (!packGrades.has(q.grade)) return true;
+      return packKeys.has(_normQ(q.text));
+    });
+    totalRemoved = before - DB.questions.length;
+    if (totalRemoved) saveDB(true);
+  }
+  toast('دخل ' + totalAdded + ' سؤال' + (totalUpdated ? ' · اتحدّث ' + totalUpdated : '') + (totalRemoved ? ' · اتشال ' + totalRemoved : ''));
   go('#bank');
 };
 
