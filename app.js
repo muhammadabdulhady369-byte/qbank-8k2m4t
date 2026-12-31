@@ -1563,6 +1563,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 
+
 /* ============================================================
    استيراد من ملف Word (.docx) أو PDF — كله على الجهاز
    ============================================================ */
@@ -2974,3 +2975,4 @@ ACT = function (act, d, el) {
   if (YACT[act]) return YACT[act](d, el);
   return _ACT_y(act, d, el);
 };
+/* END 20261231-1047 */
