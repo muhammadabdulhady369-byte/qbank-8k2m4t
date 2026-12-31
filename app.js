@@ -153,7 +153,8 @@ function saveDB(now) {
   .paper.sample .vtab td,.paper.sample .vtab th{overflow:hidden;word-break:break-word;white-space:normal;padding:1px 3px;font-size:8pt;height:auto;line-height:1.3}
   .paper.sample .vtab .ve{width:27%}.paper.sample .vtab .vd{width:23%}.paper.sample .vtab .va{width:27%}
   .paper.sample .qq{margin:5px 0}
-  .paper.sample .opts{grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 8px;margin:1px 0 2px}
+  .paper.sample .opts{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;direction:ltr;gap:1px 8px;margin:1px 0 2px}
+  .paper.sample .opts span{direction:ltr;text-align:left}
   .paper.sample .opts span{font-size:8pt;line-height:1.25;overflow-wrap:break-word}
   .paper.sample .sband{font-size:9.5pt;padding:2px 6px;margin:5px 0 3px}
   .paper.sample .ln{height:12px;margin:2px 0}
@@ -1619,6 +1620,9 @@ ACT2.packimport = async d => {
     (pack.questions || []).forEach(q => {
       if (!q.text) return;
       if (String(q.type || '').indexOf('mcq') === 0 && (q.choices || []).length < 4) return;
+      q = Object.assign({}, q, { text: String(q.text || '').replace(/\s*[\(\[]+\s*$/g, '').trim() });
+      if (!q.text) return;
+      if (q.type === 'story' && q.text.indexOf('?') < 0) return;
       if (q.type === 'dialogue') {
         const dt = String(q.text || '');
         const blanks = (dt.match(/\(\s*\d+\s*\)/g) || []).length;
