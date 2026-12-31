@@ -1492,6 +1492,7 @@ routes.more = () => {
       <button class="btn btn-ghost sm" data-act="goto" data-to="#dupes">تنضيف المكرر</button>
       <button class="btn btn-ghost sm" data-act="goto" data-to="#coverage">مؤشر التغطية</button>
       <button class="btn btn-ghost sm" data-act="goto" data-to="#student">نسخة للطلاب</button>
+      <button class="btn sm" data-act="goto" data-to="#packs">حزم جاهزة (استيراد)</button>
     </div>
   </div>
 
@@ -3075,4 +3076,4 @@ ACT = function (act, d, el) {
   return _ACT_y(act, d, el);
 };
 
-/* END 20261231-1151 */
+/* END 20261231-1152 */
