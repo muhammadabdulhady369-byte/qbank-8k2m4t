@@ -1375,6 +1375,7 @@ ACT = function (act, d, el) {
 document.addEventListener('DOMContentLoaded', () => {
   $('#btn-quick').addEventListener('click', () => go('#add'));
   route();
+  try { if (typeof autoSyncOnBoot === 'function') autoSyncOnBoot(); } catch (e) {}
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
@@ -2556,6 +2557,8 @@ const SYNC = {
   email: '',
   busy: false,
   lastAt: () => (DB.settings && DB.settings.lastSyncAt) || 0,
+  lastPushed: '',
+  suppress: false,
   fileName: 'question-bank-backup.json'
 };
 const DEFAULT_CLIENT_ID = '';   // بيتحط من إعدادات المستر (شاشة المزامنة)
@@ -2660,6 +2663,7 @@ function mergeDB(local, remote) {
 async function syncNow(opts) {
   if (SYNC.busy) return { skipped: true };
   SYNC.busy = true;
+  SYNC.suppress = true;
   try {
     const token = await getToken(!!(opts && opts.silent));
     const remote = await driveDownload(token);
@@ -2678,19 +2682,30 @@ async function syncNow(opts) {
     DB.settings = DB.settings || {};
     DB.settings.lastSyncAt = Date.now();
     saveDB(true);
-    await driveUpload(token, JSON.stringify(DB));
-    SYNC.lastAtSync = Date.now();
+    const payload = JSON.stringify(DB);
+    if (payload !== SYNC.lastPushed) {
+      await driveUpload(token, payload);
+      SYNC.lastPushed = payload;
+    }
     return { ok: true };
   } finally {
     SYNC.busy = false;
+    setTimeout(() => { SYNC.suppress = false; }, 800);
   }
 }
 
 let syncTimer = null;
 function queueSync() {
+  if (SYNC.suppress || SYNC.busy) return;
   if (!SYNC.cid() || !SYNC.token) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => { syncNow({ silent: true }).catch(() => {}); }, 5000);
+}
+
+/* مزامنة صامتة أول ما يفتح، لو مربوط قبل كده */
+function autoSyncOnBoot() {
+  if (!SYNC.cid() || !SYNC.lastAt()) return;
+  setTimeout(() => { syncNow({ silent: true }).catch(() => {}); }, 2500);
 }
 
 /* ---------- الشاشة ---------- */
