@@ -2601,7 +2601,7 @@ async function getToken(silent) {
 }
 
 async function driveFind(token) {
-  const q = encodeURIComponent(`name='${SYNC.fileName}' and trashed=false`);
+  const q = encodeURIComponent(`name='${SYNC.fileName}'`);
   const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&spaces=drive&fields=files(id,modifiedTime,size)&orderBy=modifiedTime desc', {
     headers: { Authorization: 'Bearer ' + token }
   });
