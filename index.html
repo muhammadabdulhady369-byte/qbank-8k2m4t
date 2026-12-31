@@ -487,6 +487,15 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 
 .pagebreak{break-before:page;page-break-before:always;height:0}
 @media print{.pagebreak{break-before:page;page-break-before:always}}
+
+/* ---- duplicates ---- */
+.duperow{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid var(--line-soft)}
+.duperow:last-child{border-bottom:0}
+.duperow input[type=checkbox]{margin-top:3px;width:17px;height:17px;accent-color:#1e4d42;flex:0 0 auto}
+.duptxt{flex:1;min-width:0;font-size:12.5px;line-height:1.65;direction:ltr;text-align:left;unicode-bidi:plaintext;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.duptxt.ar{direction:rtl;text-align:right}
+.dupmeta{flex:0 0 auto;font-size:10px;color:var(--faint);max-width:78px;text-align:left;line-height:1.5}
 </style>
 </head>
 <body>
@@ -1742,6 +1751,14 @@ routes.more = () => {
     <div class="page-sub">${DB.questions.length} سؤال · ${DB.exams.length} امتحان</div>
   </div>
 
+  <div class="sechead"><h2>أدوات</h2></div>
+  <div class="card tight">
+    <div class="rowbtns">
+      <button class="btn sm" data-act="goto" data-to="#booklet">ملزمة من البنك</button>
+      <button class="btn btn-ghost sm" data-act="goto" data-to="#dupes">تنضيف المكرر</button>
+    </div>
+  </div>
+
   <div class="sechead"><h2>ملزمة من البنك</h2></div>
   <div class="card tight">
     <div class="rowbtns">
@@ -2642,6 +2659,152 @@ const _ACT_v = ACT;
 ACT = function (act, d, el) {
   if (VACT[act]) return VACT[act](d, el);
   return _ACT_v(act, d, el);
+};
+
+
+/* ============================================================
+   تنضيف المكرر — يلاقي الأسئلة المتشابهة ويشيل اللي مش عايزه
+   ============================================================ */
+function normQ(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function tokensOf(s) { return new Set(normQ(s).split(' ').filter(w => w.length > 1)); }
+function containSim(a, b) {
+  // نسبة كلمات الأصغر الموجودة في الأكبر (تحمّل الزيادة والنقص البسيط)
+  const A = tokensOf(a), B = tokensOf(b);
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  A.forEach(w => { if (B.has(w)) inter++; });
+  return inter / Math.min(A.size, B.size);
+}
+
+function findDupeGroups(gradeFilter) {
+  const out = [];
+  const byKey = new Map();
+  DB.questions.forEach(q => {
+    if (gradeFilter && q.grade !== gradeFilter) return;
+    const k = q.grade + '|' + q.type;
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(q);
+  });
+  byKey.forEach(list => {
+    const n = list.length;
+    if (n < 2) return;
+    const parent = Array.from({ length: n }, (_, i) => i);
+    const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    const uni = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
+    const toks = list.map(q => normQ(q.text));
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (toks[i] === toks[j]) { uni(i, j); continue; }
+        const shortA = toks[i].length, shortB = toks[j].length;
+        if (Math.min(shortA, shortB) / Math.max(shortA, shortB) < 0.5) continue; // فرق طول كبير
+        if (containSim(list[i].text, list[j].text) >= 0.8) uni(i, j);
+      }
+    }
+    const groups = new Map();
+    for (let i = 0; i < n; i++) {
+      const r = find(i);
+      if (!groups.has(r)) groups.set(r, []);
+      groups.get(r).push(list[i]);
+    }
+    groups.forEach(g => { if (g.length > 1) out.push(g); });
+  });
+  return out.sort((a, b) => b.length - a.length);
+}
+
+const DUI = { grade: '', groups: null, sel: new Set(), scanned: false };
+
+routes.dupes = () => {
+  if (!DUI.scanned) { DUI.groups = findDupeGroups(DUI.grade); DUI.scanned = true; DUI.sel = defaultDupeSel(DUI.groups); }
+  const groups = DUI.groups || [];
+  const totalDupes = groups.reduce((a, g) => a + g.length - 1, 0);
+  return `
+  <div class="page-head">
+    <div class="page-title">تنضيف المكرر</div>
+    <div class="page-sub">${groups.length ? groups.length + ' مجموعة متشابهة · ' + totalDupes + ' سؤال زيادة' : 'مفيش تكرار واضح'}</div>
+  </div>
+  <div class="frow" style="margin-bottom:9px">
+    <div class="fld"><label>الصف</label>
+      <select id="u-grade">
+        <option value="">كل الصفوف</option>
+        ${GRADES.map(g => `<option value="${g.id}" ${DUI.grade === g.id ? 'selected' : ''}>${g.ar}</option>`).join('')}
+      </select>
+    </div>
+    <div class="fld"><label>&nbsp;</label>
+      <button class="btn btn-ghost" data-act="rescan">افحص تاني</button>
+    </div>
+  </div>
+  ${groups.length ? `
+  <div class="rowbtns" style="margin-bottom:10px">
+    <button class="btn sm" data-act="dupedel">احذف المختار (${DUI.sel.size})</button>
+    <button class="btn btn-ghost sm" data-act="dupeselall">اختار كل الزيادة</button>
+    <button class="btn btn-ghost sm" data-act="dupeselnone">شيل الاختيار</button>
+  </div>
+  ${groups.map((g, gi) => `
+    <div class="rv">
+      <div class="rvtop"><span class="rvnum">${gi + 1}</span>
+        <span class="tiny" style="font-weight:700">${esc(T(g[0].type).ar)} · ${esc(GAR(g[0].grade))} · ${g.length} نسخ</span>
+      </div>
+      ${g.map(q => `<label class="duperow">
+        <input type="checkbox" class="dupchk" data-id="${q.id}" ${DUI.sel.has(q.id) ? 'checked' : ''}>
+        <span class="duptxt ${isArabic(q.text) ? 'ar' : ''}">${esc(q.text.slice(0, 220))}</span>
+        <span class="dupmeta">${esc(q.unit || '—')}${q.lesson ? ' · ' + esc(q.lesson) : ''} · ${(q.uses || []).length ? 'استُخدم ' + q.uses.length : 'جديد'}</span>
+      </label>`).join('')}
+    </div>`).join('')}
+  ` : `<div class="card tight"><div class="empty">مفيش أسئلة متشابهة في النطاق ده — تمام.</div></div>`}
+  <div class="savenote">الحذف نهائي من البنك (الأسئلة اللي استُخدمت في امتحانات قديمة مش بتتأثر)</div>`;
+};
+
+function defaultDupeSel(groups) {
+  const sel = new Set();
+  (groups || []).forEach(g => {
+    const sorted = g.slice().sort((a, b) => (b.uses || []).length - (a.uses || []).length
+      || new Date(a.created || 0) - new Date(b.created || 0));
+    sorted.slice(1).forEach(q => sel.add(q.id));
+  });
+  return sel;
+}
+
+routes.after_dupes = () => {
+  const g = $('#u-grade');
+  if (g) g.addEventListener('change', () => { DUI.grade = g.value; DUI.scanned = false; DUI.sel = new Set(); route(); });
+  $$('.dupchk').forEach(chk => chk.addEventListener('change', () => {
+    if (chk.checked) DUI.sel.add(chk.dataset.id); else DUI.sel.delete(chk.dataset.id);
+    const b = document.querySelector('[data-act="dupedel"]');
+    if (b) b.textContent = 'احذف المختار (' + DUI.sel.size + ')';
+  }));
+};
+
+const DACT = {
+  rescan() { DUI.scanned = false; DUI.sel = new Set(); route(); },
+  dupeselall() { DUI.sel = defaultDupeSel(DUI.groups); route(); },
+  dupeselnone() { DUI.sel = new Set(); route(); },
+  dupedel() {
+    const n = DUI.sel.size;
+    if (!n) { toast('مفيش حاجة مختارة'); return; }
+    openSheet(`<div class="sheet-grab"></div><h3>حذف ${n} سؤال؟</h3>
+      <div class="sheet-hint">هيتشالوا من البنك نهائي. الأسئلة اللي استُخدمت في امتحانات قديمة مش بتتأثر.</div>
+      <div class="sheet-actions"><button class="btn btn-ghost" data-close="1">إلغاء</button>
+      <button class="btn" style="background:#8a3a32;border-color:#8a3a32" data-act="dupedel2">احذف</button></div>`);
+  },
+  dupedel2() {
+    const n = DUI.sel.size;
+    DB.questions = DB.questions.filter(q => !DUI.sel.has(q.id));
+    saveDB(true); DUI.sel = new Set(); DUI.scanned = false;
+    closeSheet(); toast('اتحذفوا ' + n + ' سؤال'); route();
+  }
+};
+
+const _ACT_d = ACT;
+ACT = function (act, d, el) {
+  if (DACT[act]) return DACT[act](d, el);
+  return _ACT_d(act, d, el);
 };
 </script>
 </body>
