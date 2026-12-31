@@ -1178,7 +1178,7 @@ function paperSampleHTML(paper, mode) {
         if (it.type === 'dialogue' || /^[A-Z][a-z]+:/.test(cleanQ)) {
           const dlines = cleanQ.split(/\s*(?=[A-Z][a-z]+:)/).filter(x => x.trim());
           if (dlines.length >= 3) {
-            const inner = dlines.map(l => `<div class="dlg"><span class="t">${esc(l.trim())}</span><div class="ln"></div></div>`).join('');
+            const inner = dlines.map(l => `<div class="dlg"><span class="t">${esc(l.trim())}</span></div>`).join('');
             return `<div class="qq blk"><span class="n">${n}-</span><div class="qb">${inner}</div></div>`;
           }
         }
@@ -3012,4 +3012,4 @@ ACT = function (act, d, el) {
   return _ACT_y(act, d, el);
 };
 
-/* END 20261231-1100 */
+/* END 20261231-1116 */
