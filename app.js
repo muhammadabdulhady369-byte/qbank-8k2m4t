@@ -117,7 +117,7 @@ const UI = {
   pasteMeta: { grade: '', unit: '', lesson: '', type: '' },
   specGrade: 'm1',
   selUnits: new Set(), selLessons: new Set(),
-  paperOpts: { orientation: 'portrait', content: 'questions', dictN: 10, dictDir: 'ar2en' },
+  paperOpts: { orientation: 'landscape', content: 'both', dictN: 10, dictDir: 'ar2en', layout: 'sample', written: 0 },
   bk: { grade: 'm1', units: new Set(), lessons: new Set(), types: new Set(), withKey: true, title: '' },
   booklet: null,
   paper: null,           // الورقة المولّدة
@@ -808,8 +808,11 @@ ACT = function (act, d, el) {   // eslint-disable-line
 routes.gen = () => {
   const g = UI.specGrade;
   const spec = specOf(g);
-  const allUnits = [...new Set(DB.questions.filter(q => q.grade === g).map(q => q.unit).filter(Boolean))].sort();
-  const allLessons = [...new Set(DB.questions.filter(q => q.grade === g).map(q => q.lesson).filter(Boolean))].sort();
+  const sc = UI.school || 'gov';
+  const inG = x => x.grade === g && (!x.school || x.school === sc);
+  const pool0 = DB.questions.filter(inG).concat((DB.words || []).filter(inG));
+  const allUnits = [...new Set(pool0.map(q => q.unit).filter(Boolean))].sort();
+  const allLessons = [...new Set(pool0.map(q => q.lesson).filter(Boolean))].sort();
   // لو الوحدة/الدرس اتشالوا من الصف، ننضّف الاختيار
   [...UI.selUnits].forEach(u => { if (!allUnits.includes(u)) UI.selUnits.delete(u); });
   [...UI.selLessons].forEach(l => { if (!allLessons.includes(l)) UI.selLessons.delete(l); });
@@ -869,6 +872,11 @@ routes.gen = () => {
     </div>
     <div class="fld"><label>عنوان الورقة (اختياري)</label>
       <input id="g-title" value="${esc(UI.paper && UI.paper.grade === g ? UI.paper.title : '')}" placeholder="English Exam — Term 1">
+    </div>
+  </div>
+  <div class="frow" style="margin-bottom:12px">
+    <div class="fld"><label>عدد الأسئلة المكتوبة (0 = حسب المواصفات)</label>
+      <input id="g-written" type="number" min="0" max="40" value="${+UI.paperOpts.written || 0}">
     </div>
   </div>
   <div class="sechead"><h2>اتجاه الورقة</h2></div>
@@ -932,6 +940,8 @@ routes.after_gen = () => {
   if (dn) dn.addEventListener('input', () => { UI.paperOpts.dictN = clampInt(dn.value, 1, 40); });
   const dd = $('#g-dictdir');
   if (dd) dd.addEventListener('change', () => { UI.paperOpts.dictDir = dd.value; });
+  const gw = $('#g-written');
+  if (gw) gw.addEventListener('input', () => { UI.paperOpts.written = clampInt(gw.value, 0, 40); });
 };
 
 /* ---------- التوليد ---------- */
@@ -958,9 +968,33 @@ function pickBalanced(cands, n) {
   return picked;
 }
 
+function unitLineOf() {
+  const us = [...UI.selUnits], ls = [...UI.selLessons];
+  if (!us.length) return '';
+  const u = us.length === 1 ? us[0] : us.join(' · ');
+  const l = ls.length ? (ls.length === 1 ? ls[0] : ls.join(',')) : '';
+  return u + (l ? ' L (' + l + ')' : '');
+}
+
 function genPaper(grade, title) {
   const school0 = UI.school || 'gov';
-  const spec = specOf(grade, school0);
+  let spec = specOf(grade, school0).map(r => ({ t: r.t, n: +r.n || 0, m: +r.m || 1 }));
+  // عدد الأسئلة المكتوبة اللي المستر بيحدده: بيوزّع على الأقسام المكتوبة بالنسبة
+  const wantWritten = +(UI.paperOpts.written || 0);
+  if (wantWritten > 0) {
+    const written = spec.filter(r => T(r.t).kind !== 'mcq');
+    const totalW = written.reduce((a, r) => a + r.n, 0);
+    if (totalW > 0 && written.length) {
+      const exact = written.map(r => r.n * wantWritten / totalW);
+      const base = exact.map(v => Math.max(1, Math.floor(v)));
+      let sum = base.reduce((a, b) => a + b, 0);
+      const order = exact.map((v, i) => ({ i: i, frac: v - Math.floor(v) })).sort((x, y) => y.frac - x.frac);
+      let k = 0;
+      while (sum < wantWritten && k < order.length * 8) { base[order[k % order.length].i]++; sum++; k++; }
+      while (sum > wantWritten) { const idx = base.indexOf(Math.max(...base)); if (base[idx] <= 1) break; base[idx]--; sum--; }
+      written.forEach((r, i) => { r.n = base[i]; });
+    }
+  }
   const used = new Set();
   const sections = [];
   const warns = [];
@@ -986,9 +1020,10 @@ function genPaper(grade, title) {
       && (!UI.selLessons.size || UI.selLessons.has(w.lesson))).slice();
     shuffle(wp);
     const take = wp.slice(0, Math.min(opts.dictN || 10, wp.length));
+    const dirMode = (opts.layout === 'sample') ? 'mix' : opts.dictDir;
     const parts = { en2ar: [], ar2en: [] };
     take.forEach((w, i) => {
-      let dir = opts.dictDir;
+      let dir = dirMode;
       if (dir === 'mix') dir = i % 2 ? 'en2ar' : 'ar2en';
       parts[dir].push(w);
     });
@@ -1000,6 +1035,7 @@ function genPaper(grade, title) {
     id, grade, title: title || ('English Exam — ' + GAR(grade)),
     date: todayISO(), sections, totalMarks, warns, saved: false,
     content: opts.content, orientation: orientation, dict: dict, school: school0,
+    layout: opts.layout || 'sample', unitLine: unitLineOf(),
     created: new Date().toISOString()
   };
 }
@@ -1034,6 +1070,7 @@ function paperBlocks(paper) {
 }
 
 function paperHTML(paper, mode) {
+  if ((paper.layout || 'sample') === 'sample') return paperSampleHTML(paper, mode);
   const isKey = mode === 'key';
   let n = 0;
   const secs = paperBlocks(paper).map(b => {
@@ -1073,6 +1110,80 @@ function paperHTML(paper, mode) {
     ${two ? `<div class="cols"><div class="col">${dBlock}</div><div class="col">${qBlock}</div></div>`
       : (both ? (qBlock + '<div class="pagebreak"></div>' + dBlock) : (dictOnly ? dBlock : qBlock))}
     <div class="pfoot"><span>The Infinity Series · MA</span><span>${esc(GAR(paper.grade))}</span></div>
+  </div>`;
+}
+
+/* ---------- ورقة بنموذج المستر: إطارين (تسميع شمال / أسئلة يمين) ---------- */
+const GRADE_EN = { p1: 'Primary one', p2: 'Primary two', p3: 'Primary three', p4: 'Primary four', p5: 'Primary five', p6: 'Primary six',
+  m1: 'Prep one', m2: 'Prep two', m3: 'Prep three', s1: 'Sec one', s2: 'Sec two', s3: 'Sec three' };
+const GEN = id => GRADE_EN[id] || id;
+
+function vocabPairs(dict) {
+  const A = (dict && dict.parts && dict.parts.ar2en) || [];  // عربي معطى → الطالب يكتب الإنجليزي
+  const B = (dict && dict.parts && dict.parts.en2ar) || [];  // إنجليزي معطى → الطالب يكتب العربي
+  const n = Math.max(A.length, B.length);
+  const rows = [];
+  for (let i = 0; i < n; i++) rows.push({ en: B[i] || null, ar: A[i] || null });
+  return rows;
+}
+
+function paperSampleHTML(paper, mode) {
+  const isKey = mode === 'key';
+  const rows = vocabPairs(paper.dict);
+  const vocab = rows.map(r => `<tr>
+      <td class="ve">${r.en ? esc(r.en.en) : ''}</td>
+      <td class="vd">${isKey && r.en ? `<span class="ans">${esc(r.en.ar)}</span>` : '<span class="dots"></span>'}</td>
+      <td class="vd">${isKey && r.ar ? `<span class="ans">${esc(r.ar.en)}</span>` : '<span class="dots"></span>'}</td>
+      <td class="va">${r.ar ? esc(r.ar.ar) : ''}</td>
+    </tr>`).join('');
+
+  let bandNo = 2;
+  const secs = paperBlocks(paper).map(b => {
+    let n = 0;
+    const maxCh = Math.max(0, ...b.items.map(it => (it.q.choices || []).length));
+    let title = b.en;
+    if (b.kind === 'mcq' && maxCh >= 5) title = 'Choose the TWO (2) correct answers from the FIVE (5) options:';
+    else if (b.kind === 'mcq') title = 'Choose the correct answer from a, b, c or d:';
+    const qs = b.items.map(it => {
+      n++;
+      const q = it.q;
+      const choices = (q.choices && q.choices.length)
+        ? `<div class="opts">${q.choices.map((c, i) => `<span><b>${'abcdef'[i]}.</b> ${esc(c)}</span>`).join('')}</div>`
+        : (LINES_TYPES.includes(it.type)
+          ? Array.from({ length: Math.max(1, Math.min(3, Math.round(it.marks))) }).map(() => '<div class="ln"></div>').join('')
+          : '<div class="ln"></div>');
+      const cleanQ = String(q.text || '').replace(/^\s*choose\s+the\s+correct\s+answer\s*:?\s*/i, '').replace(/^\s*choose\s*:?\s*/i, '');
+      const body = isKey ? `<span class="t ans ${isArabic(q.answer) ? 'ar' : ''}">${esc(q.answer || '—')}</span>` : `<span class="t">${esc(cleanQ)}</span>${choices}`;
+      return `<div class="qq"><span class="n">${n}-</span><div class="qb">${body}</div></div>`;
+    }).join('');
+    const ttl = `<div class="sband">${bandNo++}- ${esc(title)}</div>`;
+    return ttl + qs;
+  }).join('');
+
+  const unitLine = paper.unitLine || '';
+  return `<div class="paper sample landscape">
+    <div class="frames">
+      <div class="frame left">
+        <div class="fhead">
+          <div class="fh-l"><b>English</b><span>${esc(GEN(paper.grade))}</span></div>
+          <div class="fh-r"><b>${esc(unitLine)}</b><span>${esc(paper.title || '')}</span></div>
+        </div>
+        <div class="sband">1- Check your vocab</div>
+        <table class="vtab"><tbody>${vocab || '<tr><td class="ve">—</td><td class="vd"></td><td class="vd"></td><td class="va">—</td></tr>'}</tbody></table>
+        <div class="signbox">
+          <div>اسم الطالب: ......................................................</div>
+          <div>توقيع ولى الامر: ......................................................</div>
+        </div>
+      </div>
+      <div class="frame right">
+        <div class="fhead">
+          <div class="fh-c">The Infinity</div>
+          <div class="fh-r2">Just for you</div>
+        </div>
+        ${secs}
+      </div>
+    </div>
+    <div class="foot"><span>Mr. Muhammad Abdulhady</span><span>${esc((DB.settings && DB.settings.phone) || '01275273058')}</span></div>
   </div>`;
 }
 
