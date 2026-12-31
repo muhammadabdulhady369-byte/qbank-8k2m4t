@@ -161,7 +161,8 @@ function saveDB(now) {
   .paper.sample .foot{font-size:8pt;margin-top:2mm}
   .paper.sample .sec,.paper.sample .frame,.paper.sample .vtab tr{break-inside:avoid;page-break-inside:avoid}
   .paper.sample:not(.port) .frames{align-items:stretch}
-  .paper.sample:not(.port) .frame{height:184mm}
+  .paper.sample:not(.port) .frame{height:166mm}
+  .paper.sample:not(.port) .frame.left{display:flex;flex-direction:column;justify-content:space-between}
   .paper.sample:not(.port) .frame.right{display:flex;flex-direction:column;justify-content:space-between}
   .paper.sample.port{width:194mm;max-width:194mm}
   .paper.sample.port .frames{grid-template-columns:1fr;gap:3mm}
