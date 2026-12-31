@@ -2263,7 +2263,7 @@ function _nobrd() {
 }
 function _cell(w, inner, o) {
   o = o || {};
-  return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.border ? _brd(o.border, o.bsz || 12) : ''}${o.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.shade}"/>` : ''}<w:tcMar><w:top w:w="${o.mt || 60}" w:type="dxa"/><w:bottom w:w="${o.mb || 60}" w:type="dxa"/><w:left w:w="${o.ml || 100}" w:type="dxa"/><w:right w:w="${o.mr || 100}" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>${inner || para('', { after: 0 })}</w:tc>`;
+  return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.border ? '<w:tcBorders>' + _brd(o.border, o.bsz || 12) + '</w:tcBorders>' : ''}${o.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.shade}"/>` : ''}<w:tcMar><w:top w:w="${o.mt || 60}" w:type="dxa"/><w:bottom w:w="${o.mb || 60}" w:type="dxa"/><w:left w:w="${o.ml || 100}" w:type="dxa"/><w:right w:w="${o.mr || 100}" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>${inner || para('', { after: 0 })}</w:tc>`;
 }
 function _tbl(widths, cells, o) {
   o = o || {};
@@ -2275,7 +2275,7 @@ function headerXml(paper) {
   const land = paper.orientation === 'landscape';
   const W = land ? 15238 : 10306;
   const c1 = 3600, c2 = W - 3600 - 2800, c3 = 2800;
-  const left = para([{ t: 'MA', bold: true, size: 22, color: 'FFFFFF' }], { align: 'center', after: 0, shade: '1F7A44' }) +
+  const left = para([{ t: 'MA', bold: true, size: 19, color: 'FFFFFF' }], { align: 'center', after: 0, shade: '1F7A44' }) +
     para([{ t: 'The Infinity Series', bold: true, size: 18, color: '1E4D42' }], { after: 0 }) +
     para([{ t: 'Mr. Mohamed Abdulhady', bold: true, size: 15, color: 'A33B2E' }], { after: 0 });
   const mid = para([{ t: t, bold: true, size: 26, color: '16382F' }], { align: 'center', after: 0 }) +
@@ -2313,7 +2313,7 @@ const APP_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Infinity Question Bank</Application></Properties>`;
 
 function band(text) {
-  return para([{ t: text, bold: true, size: 22, color: 'FFFFFF' }], { shade: '1F7A44', after: 80, before: 120 });
+  return para([{ t: text, bold: true, size: 19, color: 'FFFFFF' }], { shade: '1F7A44', after: 40, before: 80 });
 }
 function frameTable(leftXml, rightXml, land) {
   const W = land ? 15238 : 10306;
@@ -2340,20 +2340,20 @@ function bodyXml(paper, mode) {
       it._i = idx;
       n++;
       if (isKey) {
-        out.push(para([{ t: n + '. ', bold: true, size: 21, color: '8A3A32' }, { t: String(q.answer || '—'), size: 21 }],
+        out.push(para([{ t: n + '. ', bold: true, size: 18, color: '8A3A32' }, { t: String(q.answer || '—'), size: 18 }],
           { rtl: isArabic(q.answer), after: 40 }));
       } else {
-        out.push(para([{ t: n + '. ', bold: true, size: 21, color: '8A3A32' }, { t: (q.text || '').replace(/\n+/g, '  '), size: 21 }],
+        out.push(para([{ t: n + '. ', bold: true, size: 18, color: '8A3A32' }, { t: (q.text || '').replace(/\n+/g, '  '), size: 18 }],
           { rtl: isArabic(q.text), after: 40 }));
         if (q.choices && q.choices.length) {
           const rows = [];
           for (let i = 0; i < q.choices.length; i += 2) {
             rows.push([0, 1].map(k => (i + k < q.choices.length) ? ('abcd'[i + k] + '. ' + q.choices[i + k]) : ''));
           }
-          rows.forEach(r => out.push(table([r], [4600, 4600], { borders: false, size: 20 })));
+          rows.forEach(r => out.push(table([r], [4600, 4600], { borders: false, size: 17 })));
         } else if (LINES_TYPES.includes(it.type)) {
           const lines = Math.max(1, Math.min(4, Math.round(it.qmarks ? (it.qmarks[it._i] || 1) : it.marks)));
-          for (let i = 0; i < lines; i++) out.push(para('……………………………………………………………………………………………………………', { size: 20, color: '9AA093', after: 60 }));
+          for (let i = 0; i < lines; i++) out.push(para('……………………………………………………………………………………………………………', { size: 17, color: '9AA093', after: 60 }));
         }
         out.push(para('', { after: 20 }));
       }
@@ -2369,7 +2369,7 @@ function bodyXml(paper, mode) {
       out.push(band(b.en || t.ar));
       b.items.forEach(it => {
         kn++;
-        out.push(para([{ t: kn + '. ', bold: true, size: 20, color: '8A3A32' }, { t: String(it.q.answer || '—'), size: 20 }], { rtl: isArabic(it.q.answer), after: 40 }));
+        out.push(para([{ t: kn + '. ', bold: true, size: 17, color: '8A3A32' }, { t: String(it.q.answer || '—'), size: 17 }], { rtl: isArabic(it.q.answer), after: 40 }));
       });
     });
   }
@@ -2385,7 +2385,7 @@ function bodyXml(paper, mode) {
         dn++;
         const prompt = label === 'ar' ? w.ar : w.en;
         const ans = isKey ? (label === 'ar' ? w.en : w.ar) : '…………………………………………………………';
-        dout.push(para([{ t: dn + '. ', bold: true, size: 20, color: '8A3A32' }, { t: prompt + '   ', size: 20, rtl: label === 'ar' }, { t: '  ' + ans, size: 20 }], { rtl: label === 'ar', after: 60 }));
+        dout.push(para([{ t: dn + '. ', bold: true, size: 17, color: '8A3A32' }, { t: prompt + '   ', size: 17, rtl: label === 'ar' }, { t: '  ' + ans, size: 17 }], { rtl: label === 'ar', after: 60 }));
       });
     });
   }
