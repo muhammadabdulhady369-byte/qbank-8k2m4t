@@ -1443,6 +1443,8 @@ const _normQ = t => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
 ACT2.packimport = async d => {
   const id = d && d.id; if (!id) return;
   toast('بيستورد…');
+  let totalAdded = 0, totalUpdated = 0;
+  for (let pass = 0; pass < 4; pass++) {
   try {
     const r = await fetch('packs/' + id + '.json?_=' + Date.now(), { cache: 'no-store' });
     const pack = await r.json();
@@ -1469,11 +1471,15 @@ ACT2.packimport = async d => {
       added++;
     });
     saveDB(true);
-    toast('دخل ' + added + ' سؤال' + (updated ? ' · اتحدّث ' + updated : ''));
-    go('#bank');
+    totalAdded += added; totalUpdated += updated;
+    if (!added) break;
   } catch (e) {
-    toast('الحزمة مش موجودة');
+    if (!totalAdded) { toast('الحزمة مش موجودة'); return; }
+    break;
   }
+  }
+  toast('دخل ' + totalAdded + ' سؤال' + (totalUpdated ? ' · اتحدّث ' + totalUpdated : ''));
+  go('#bank');
 };
 
 routes.more = () => {
@@ -3076,4 +3082,4 @@ ACT = function (act, d, el) {
   return _ACT_y(act, d, el);
 };
 
-/* END 20261231-1153 */
+/* END 20261231-1208 */
