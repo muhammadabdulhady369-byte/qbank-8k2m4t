@@ -863,7 +863,9 @@ routes.gen = () => {
       </select>
     </div>
   </div>
-  ${UI.paperOpts.content === 'both' ? '<div class="warnline">لما تختار الاتنين، الورقة بتطلع بالعرض بعمودين — عمود أسئلة وعمود تسميع.</div>' : ''}
+  ${UI.paperOpts.content === 'both' ? (UI.paperOpts.orientation === 'landscape'
+      ? '<div class="warnline">بالعرض + الاتنين: عمود أسئلة وعمود تسميع جنب بعض.</div>'
+      : '<div class="warnline">طولي + الاتنين: الأسئلة الأول، والتسميع في صفحة لوحده بعدها.</div>') : ''}
   ` : ''}
   <div class="spectotal"><span>الإجمالي</span><span id="gtot">${totalQ} سؤال · ${totalM} درجة</span></div>
   ${missing.length ? `<div class="warnline">ناقص أسئلة في: ${missing.map(s => T(s.t).ar + ' (' + avail(s.t) + '/' + s.n + ')').join(' · ')} — الورقة هتطلع بالمتاح.</div>` : ''}
@@ -961,7 +963,7 @@ function genPaper(grade, title) {
     if (take.length) dict = { parts: parts, total: take.length };
     else warns.push('مفيش كلمات تسميع في النطاق المختار');
   }
-  const orientation = (opts.content === 'both') ? 'landscape' : opts.orientation;
+  const orientation = opts.orientation;
   return {
     id, grade, title: title || ('English Exam — ' + GAR(grade)),
     date: todayISO(), sections, totalMarks, warns, saved: false,
@@ -1021,7 +1023,8 @@ function paperHTML(paper, mode) {
   const dictOnly = paper.content === 'dict';
   const qBlock = secs;
   const dBlock = paper.dict ? dictBlockHTML(paper.dict, isKey) : '';
-  const cls = 'paper' + (paper.orientation === 'landscape' ? ' landscape' : '') + (both ? ' two' : '');
+  const two = both && paper.orientation === 'landscape';
+  const cls = 'paper' + (paper.orientation === 'landscape' ? ' landscape' : '') + (two ? ' two' : '');
   return `<div class="${cls}">
     <div class="wm">${wmTiles()}</div>
     <div class="ph">
@@ -1035,8 +1038,8 @@ function paperHTML(paper, mode) {
       <div><i>Name:</i> ………………………………………</div><div><i>Class:</i> ……………………</div>
       <div><i>Date:</i> ………………………………………</div><div><i>Total:</i> ${paper.totalMarks} marks</div>
     </div>`}
-    ${both ? `<div class="cols"><div class="col">${qBlock}</div><div class="col">${dBlock}</div></div>`
-      : (dictOnly ? dBlock : qBlock)}
+    ${two ? `<div class="cols"><div class="col">${dBlock}</div><div class="col">${qBlock}</div></div>`
+      : (both ? (qBlock + '<div class="pagebreak"></div>' + dBlock) : (dictOnly ? dBlock : qBlock))}
     <div class="pfoot"><span>The Infinity Series · MA</span><span>${esc(GAR(paper.grade))}</span></div>
   </div>`;
 }
@@ -1992,10 +1995,12 @@ function dictPaperHTML(p, mode) {
     const body = arr.map(w => {
       n++;
       const prompt = promptLabel === 'ar' ? w.ar : w.en;
-      return `<tr><td class="dn">${n}</td><td class="${promptLabel === 'ar' ? 'ar' : ''}">${esc(prompt)}</td><td class="dblank">${isKey ? esc(promptLabel === 'ar' ? w.en : w.ar) : ''}</td></tr>`;
+      const pc = promptLabel === 'ar' ? 'ar' : 'en';
+      const ac = promptLabel === 'ar' ? 'en' : 'ar';
+      return `<tr><td class="dn">${n}</td><td class="${pc}">${esc(prompt)}</td><td class="dblank ${ac}">${isKey ? esc(promptLabel === 'ar' ? w.en : w.ar) : ''}</td></tr>`;
     }).join('');
     return `<div class="sec"><h3>${esc(title)}<span>${arr.length} words</span></h3>
-      <table class="dtable"><thead><tr><th>#</th><th>${promptLabel === 'ar' ? 'الكلمة بالعربي' : 'Word'}</th><th>${promptLabel === 'ar' ? 'Write it in English' : 'اكتب المعنى بالعربي'}</th></tr></thead>
+      <table class="dtable"><thead><tr><th>#</th><th class="${promptLabel === 'ar' ? 'ar' : 'en'}">${promptLabel === 'ar' ? 'الكلمة بالعربي' : 'Word'}</th><th class="${promptLabel === 'ar' ? 'en' : 'ar'}">${promptLabel === 'ar' ? 'Write it in English' : 'اكتب المعنى بالعربي'}</th></tr></thead>
       <tbody>${body}</tbody></table></div>`;
   };
   return `<div class="paper">
@@ -2052,10 +2057,12 @@ function dictBlockHTML(dict, isKey) {
     const body = arr.map(w => {
       n++;
       const prompt = promptLabel === 'ar' ? w.ar : w.en;
-      return `<tr><td class="dn">${n}</td><td class="${promptLabel === 'ar' ? 'ar' : ''}">${esc(prompt)}</td><td class="dblank">${isKey ? esc(promptLabel === 'ar' ? w.en : w.ar) : ''}</td></tr>`;
+      const pc = promptLabel === 'ar' ? 'ar' : 'en';
+      const ac = promptLabel === 'ar' ? 'en' : 'ar';
+      return `<tr><td class="dn">${n}</td><td class="${pc}">${esc(prompt)}</td><td class="dblank ${ac}">${isKey ? esc(promptLabel === 'ar' ? w.en : w.ar) : ''}</td></tr>`;
     }).join('');
     return `<div class="sec"><h3>${esc(title)}<span>${arr.length} words</span></h3>
-      <table class="dtable"><thead><tr><th>#</th><th>${promptLabel === 'ar' ? 'الكلمة بالعربي' : 'Word'}</th><th>${promptLabel === 'ar' ? 'Write it in English' : 'اكتب المعنى بالعربي'}</th></tr></thead>
+      <table class="dtable"><thead><tr><th>#</th><th class="${promptLabel === 'ar' ? 'ar' : 'en'}">${promptLabel === 'ar' ? 'الكلمة بالعربي' : 'Word'}</th><th class="${promptLabel === 'ar' ? 'en' : 'ar'}">${promptLabel === 'ar' ? 'Write it in English' : 'اكتب المعنى بالعربي'}</th></tr></thead>
       <tbody>${body}</tbody></table></div>`;
   };
   return part(dict.parts.ar2en, 'Write the English word', 'ar')
