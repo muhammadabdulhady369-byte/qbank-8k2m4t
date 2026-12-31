@@ -561,6 +561,10 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .paper.sample .signbox{margin-top:6px;margin-bottom:4px}
 </style>
 </head>
+<script>
+/* force-update: drop any stale service worker so the newest build loads */
+try { if ('serviceWorker' in navigator) { navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }); } } catch (e) {}
+</script>
 <body>
 <header class="appbar">
   <div class="brand">
@@ -607,6 +611,6 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 </div>
 
 <script src="https://unpkg.com/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
-<script src="app-b.js"></script>
+<script src="app.js?v=20261231b"></script>
 </body>
 </html>
