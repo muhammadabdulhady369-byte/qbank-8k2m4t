@@ -117,7 +117,7 @@ const UI = {
   pasteMeta: { grade: '', unit: '', lesson: '', type: '' },
   specGrade: 'm1',
   selUnits: new Set(), selLessons: new Set(),
-  paperOpts: { orientation: 'landscape', content: 'both', dictN: 10, dictDir: 'ar2en', layout: 'sample', written: 0 },
+  paperOpts: { orientation: 'landscape', content: 'both', dictN: 20, dictDir: 'ar2en', layout: 'sample', written: 0 },
   bk: { grade: 'm1', units: new Set(), lessons: new Set(), types: new Set(), withKey: true, title: '' },
   booklet: null,
   paper: null,           // الورقة المولّدة
@@ -1170,6 +1170,7 @@ function paperSampleHTML(paper, mode) {
         </div>
         <div class="sband">1- Check your vocab</div>
         <table class="vtab"><tbody>${vocab || '<tr><td class="ve">—</td><td class="vd"></td><td class="vd"></td><td class="va">—</td></tr>'}</tbody></table>
+        <div class="spill"></div>
         <div class="signbox">
           <div>اسم الطالب: ......................................................</div>
           <div>توقيع ولى الامر: ......................................................</div>
@@ -1180,7 +1181,7 @@ function paperSampleHTML(paper, mode) {
           <div class="fh-c">The Infinity</div>
           <div class="fh-r2">Just for you</div>
         </div>
-        ${secs}
+        <div class="qstream">${secs}</div>
       </div>
     </div>
     <div class="foot"><span>Mr. Muhammad Abdulhady</span><span>${esc((DB.settings && DB.settings.phone) || '01275273058')}</span></div>
@@ -1216,7 +1217,34 @@ routes.paper = () => {
   <div class="savenote noprint">لو مش عايز تسجل الاستخدام، اطبع أو نزّل Word على طول</div>`;
 };
 
-routes.after_paper = () => { if (UI.paper) setPageOrient(UI.paper.orientation); };
+function flowSample() {
+  const paper = document.querySelector('.paper.sample');
+  if (!paper) return;
+  const left = paper.querySelector('.frame.left');
+  const spill = left && left.querySelector('.spill');
+  const stream = paper.querySelector('.frame.right .qstream');
+  const sign = left && left.querySelector('.signbox');
+  if (!spill || !stream || !sign) return;
+  if (spill.childElementCount) return;
+  const band = stream.firstElementChild;
+  if (!band || !band.classList.contains('sband')) return;
+  const firstQ = band.nextElementSibling;
+  if (!firstQ || !firstQ.classList.contains('qq')) return;
+  const lb = left.getBoundingClientRect(), st = spill.getBoundingClientRect().top;
+  const avail = lb.bottom - st - sign.getBoundingClientRect().height - 16;
+  const need = band.getBoundingClientRect().height + firstQ.getBoundingClientRect().height + 10;
+  if (!(avail > 110 && need <= avail)) return;
+  spill.appendChild(band); spill.appendChild(firstQ);
+  for (let i = 0; i < 12; i++) {
+    const next = stream.firstElementChild;
+    if (!next || !next.classList.contains('qq')) break;
+    const room = left.getBoundingClientRect().bottom - sign.getBoundingClientRect().top - 16;
+    const h = next.getBoundingClientRect().height + 4;
+    if (h > room - 8) break;
+    spill.appendChild(next);
+  }
+}
+routes.after_paper = () => { if (UI.paper) { setPageOrient(UI.paper.orientation); requestAnimationFrame(flowSample); } };
 routes.after_key = () => { if (UI.paper) setPageOrient(UI.paper.orientation); };
 
 routes.key = () => {
