@@ -2617,12 +2617,14 @@ async function driveFind(token) {
     if (f) return f;
   }
   const q = encodeURIComponent(`name='${SYNC.fileName}'`);
-  const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&fields=files(id,modifiedTime,size)&orderBy=modifiedTime desc&pageSize=20', {
+  const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&fields=files(id,modifiedTime,size)&pageSize=20&_=' + Date.now(), {
+    cache: 'no-store',
     headers: { Authorization: 'Bearer ' + token }
   });
   if (!r.ok) throw new Error('Drive: ' + r.status);
   const j = await r.json();
-  const files = (j.files || []).filter(f => f && f.id);
+  const files = (j.files || []).filter(f => f && f.id)
+    .sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
   if (!files.length) return null;
   DB.settings = DB.settings || {};
   DB.settings.driveFileId = files[0].id;
