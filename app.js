@@ -2255,21 +2255,50 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
 </w:styles>`;
 
+function _brd(color, sz) {
+  return `<w:top w:val="single" w:sz="${sz}" w:space="0" w:color="${color}"/><w:left w:val="single" w:sz="${sz}" w:space="0" w:color="${color}"/><w:bottom w:val="single" w:sz="${sz}" w:space="0" w:color="${color}"/><w:right w:val="single" w:sz="${sz}" w:space="0" w:color="${color}"/>`;
+}
+function _nobrd() {
+  return '<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>';
+}
+function _cell(w, inner, o) {
+  o = o || {};
+  return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.border ? _brd(o.border, o.bsz || 12) : ''}${o.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.shade}"/>` : ''}<w:tcMar><w:top w:w="${o.mt || 60}" w:type="dxa"/><w:bottom w:w="${o.mb || 60}" w:type="dxa"/><w:left w:w="${o.ml || 100}" w:type="dxa"/><w:right w:w="${o.mr || 100}" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>${inner || para('', { after: 0 })}</w:tc>`;
+}
+function _tbl(widths, cells, o) {
+  o = o || {};
+  const grid = widths.map(w => `<w:gridCol w:w="${w}"/>`).join('');
+  return `<w:tbl><w:tblPr><w:tblW w:w="${widths.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${o.border ? _brd(o.border, o.bsz || 12) : _nobrd()}</w:tblBorders></w:tblPr><w:tblGrid>${grid}</w:tblGrid><w:tr>${cells}</w:tr></w:tbl>`;
+}
 function headerXml(paper) {
   const t = paper.title || ('English Exam — ' + GAR(paper.grade));
+  const land = paper.orientation === 'landscape';
+  const W = land ? 15238 : 10306;
+  const c1 = 3600, c2 = W - 3600 - 2800, c3 = 2800;
+  const left = para([{ t: 'MA', bold: true, size: 22, color: 'FFFFFF' }], { align: 'center', after: 0, shade: '1F7A44' }) +
+    para([{ t: 'The Infinity Series', bold: true, size: 18, color: '1E4D42' }], { after: 0 }) +
+    para([{ t: 'Mr. Mohamed Abdulhady', bold: true, size: 15, color: 'A33B2E' }], { after: 0 });
+  const mid = para([{ t: t, bold: true, size: 26, color: '16382F' }], { align: 'center', after: 0 }) +
+    para([{ t: GEN(paper.grade) + '  ·  ' + (paper.date || todayISO()), size: 16, color: '5C6157' }], { align: 'center', after: 0 });
+  const right = para([{ t: 'First Term', bold: true, size: 15, color: '1E4D42' }], { align: 'right', after: 0 }) +
+    para([{ t: (paper.totalMarks || 0) + ' marks', bold: true, size: 15, color: '1E4D42' }], { align: 'right', after: 0 });
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-${para([{ t: 'The Infinity Series  ·  MA  ·  Mr. Mohamed Abdulhady', bold: true, size: 18, color: '1E4D42' }], { align: 'center', after: 0 })}
-${para([{ t: t, size: 17, color: '5C6157' }], { align: 'center', after: 0, border: true })}
+${_tbl([c1, c2, c3], _cell(c1, left, { mt: 0, mb: 0 }) + _cell(c2, mid, { mt: 0, mb: 0 }) + _cell(c3, right, { mt: 0, mb: 0 }))}
+${para([{ t: '', size: 8 }], { after: 0, border: true })}
 </w:hdr>`;
 }
 function footerXml(paper) {
+  const land = paper.orientation === 'landscape';
+  const W = land ? 15238 : 10306;
+  const c = Math.round(W / 3);
+  const l = para([{ t: 'The Infinity Series · MA', bold: true, size: 15, color: '1E4D42' }], { after: 0 });
+  const m = para([{ t: 'Mr. Muhammad Abdulhady · 01275273058', bold: true, size: 15, color: '16382F' }], { align: 'center', after: 0 });
+  const r = para([{ t: 'English · ' + GEN(paper.grade), bold: true, size: 15, color: '1E4D42' }], { align: 'right', after: 0 });
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<w:p><w:pPr><w:jc w:val="center"/></w:pPr>
-<w:r><w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:cs="${FONT}"/><w:sz w:val="16"/><w:color w:val="5C6157"/></w:rPr><w:t xml:space="preserve">The Infinity Series — page </w:t></w:r>
-<w:fldSimple w:instr=" PAGE "><w:r><w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}"/><w:sz w:val="16"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple>
-</w:p></w:ftr>`;
+${_tbl([c, W - 2 * c, c], _cell(c, l, { mt: 0, mb: 0, ml: 0 }) + _cell(W - 2 * c, m, { mt: 0, mb: 0 }) + _cell(c, r, { mt: 0, mb: 0, mr: 0 }))}
+</w:ftr>`;
 }
 
 function coreXml(paper) {
@@ -2278,55 +2307,50 @@ function coreXml(paper) {
 <dc:title>${X(paper.title || '')}</dc:title><dc:creator>Mr. Mohamed Abdulhady</dc:creator>
 <cp:lastModifiedBy>Mr. Mohamed Abdulhady</cp:lastModifiedBy>
 <dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString()}</dcterms:created>
-</w:cp:coreProperties>`.replace('</w:cp:coreProperties>', '</cp:coreProperties>');
+</cp:coreProperties>`;
 }
 const APP_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Infinity Question Bank</Application></Properties>`;
 
-/* المحتوى: ورقة الامتحان أو مفتاح الإجابة */
-function twoCol(left, right) {
-  const w = 5300;
-  const cell = c => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:tcMar><w:right w:w="220" w:type="dxa"/><w:left w:w="220" w:type="dxa"/></w:tcMar></w:tcPr>${c || para('')}</w:tc>`;
-  return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>
-    <w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="single" w:sz="4" w:color="CFDCD4"/></w:tblBorders>
-    </w:tblPr><w:tblGrid><w:gridCol w:w="${w}"/><w:gridCol w:w="${w}"/></w:tblGrid>
-    <w:tr>${cell(left)}${cell(right)}</w:tr></w:tbl>`;
+function band(text) {
+  return para([{ t: text, bold: true, size: 22, color: 'FFFFFF' }], { shade: '1F7A44', after: 80, before: 120 });
+}
+function frameTable(leftXml, rightXml, land) {
+  const W = land ? 15238 : 10306;
+  if (rightXml == null) {
+    return _tbl([W], _cell(W, leftXml, { border: '1F7A44', bsz: 16, mt: 120, mb: 120, ml: 140, mr: 140 }));
+  }
+  const w1 = Math.round(W * 0.4) - 60, w2 = W - w1 - 60;
+  const gap = `<w:tc><w:tcPr><w:tcW w:w="60" w:type="dxa"/></w:tcPr>${para('', { after: 0 })}</w:tc>`;
+  return _tbl([w1, 60, w2], _cell(w1, leftXml, { border: '1F7A44', bsz: 16, mt: 120, mb: 120, ml: 140, mr: 140 }) + gap + _cell(w2, rightXml, { border: '1F7A44', bsz: 16, mt: 120, mb: 120, ml: 140, mr: 140 }));
 }
 
 function bodyXml(paper, mode) {
   const out = [];
   const dout = [];
   const isKey = mode === 'key';
-  out.push(para([{ t: (paper.title || 'English Exam'), bold: true, size: 30, color: '16382F' }], { align: 'center', after: 40, rtl: false }));
-  out.push(para([{ t: GAR(paper.grade) + '  ·  ' + (paper.date || todayISO()) + '  ·  ' + (isKey ? 'Answer Key' : 'Total: ' + paper.totalMarks + ' marks'), size: 18, color: '5C6157' }], { align: 'center', after: 120, rtl: true }));
-
-  if (!isKey && !paper.booklet) {
-    out.push(table([['Name: …………………………………', 'Class: ………………', 'Mark: ………… / ' + paper.totalMarks]], [4200, 2600, 2200], { size: 19 }));
-    out.push(para('', { after: 40 }));
+  if (isKey) {
+    out.push(para([{ t: 'Answer Key', bold: true, size: 26, color: '16382F' }], { align: 'center', after: 80 }));
   }
-
   let n = 0;
   paperBlocks(paper).forEach(b => {
-    out.push(para([{ t: (b.en || '') + '   (' + b.marks + ' marks)', bold: true, size: 24, color: '16382F' }],
-      { shade: 'EEF3EF', after: 60, before: 140 }));
+    out.push(band((b.en || '') + '   (' + b.marks + ' marks)'));
     b.items.forEach((it, idx) => {
       const q = it.q;
       it._i = idx;
       n++;
       if (isKey) {
-        out.push(para([{ t: n + '. ', bold: true, size: 21 }, { t: String(q.answer || '—'), size: 21 }],
+        out.push(para([{ t: n + '. ', bold: true, size: 21, color: '8A3A32' }, { t: String(q.answer || '—'), size: 21 }],
           { rtl: isArabic(q.answer), after: 40 }));
       } else {
         out.push(para([{ t: n + '. ', bold: true, size: 21, color: '8A3A32' }, { t: (q.text || '').replace(/\n+/g, '  '), size: 21 }],
           { rtl: isArabic(q.text), after: 40 }));
         if (q.choices && q.choices.length) {
-          const cells = [];
+          const rows = [];
           for (let i = 0; i < q.choices.length; i += 2) {
-            const row = [];
-            for (let k = i; k < i + 2; k++) row.push(k < q.choices.length ? ('abcd'[k] + ') ' + q.choices[k]) : '');
-            cells.push(row);
+            rows.push([0, 1].map(k => (i + k < q.choices.length) ? ('abcd'[i + k] + '. ' + q.choices[i + k]) : ''));
           }
-          out.push(table(cells, [4600, 4600], { borders: false, size: 20 }));
+          rows.forEach(r => out.push(table([r], [4600, 4600], { borders: false, size: 20 })));
         } else if (LINES_TYPES.includes(it.type)) {
           const lines = Math.max(1, Math.min(4, Math.round(it.qmarks ? (it.qmarks[it._i] || 1) : it.marks)));
           for (let i = 0; i < lines; i++) out.push(para('……………………………………………………………………………………………………………', { size: 20, color: '9AA093', after: 60 }));
@@ -2336,44 +2360,42 @@ function bodyXml(paper, mode) {
     });
   });
 
-  // مفتاح الإجابة في آخر الملزمة
   if (paper.withKey && !isKey) {
     out.push(pageBreak());
     out.push(para([{ t: 'Answer Key', bold: true, size: 30, color: '16382F' }], { align: 'center', after: 80 }));
     let kn = 0;
     paperBlocks(paper).forEach(b => {
       const t = T(b.sections[0].type);
-      out.push(para([{ t: (b.en || t.ar), bold: true, size: 22, color: '16382F' }], { shade: 'EEF3EF', after: 50, before: 110 }));
+      out.push(band(b.en || t.ar));
       b.items.forEach(it => {
         kn++;
-        out.push(para([{ t: kn + '. ', bold: true, size: 20 }, { t: String(it.q.answer || '—'), size: 20 }], { rtl: isArabic(it.q.answer), after: 40 }));
+        out.push(para([{ t: kn + '. ', bold: true, size: 20, color: '8A3A32' }, { t: String(it.q.answer || '—'), size: 20 }], { rtl: isArabic(it.q.answer), after: 40 }));
       });
     });
   }
 
-  // بلوك التسميع
   if (paper.dict) {
     const dparts = [['ar2en', 'Write the English word', 'ar'], ['en2ar', 'Write the Arabic meaning', 'en']];
     let dn = 0;
     dparts.forEach(([k, title, label]) => {
       const arr = (paper.dict.parts || {})[k] || [];
       if (!arr.length) return;
-      dout.push(para([{ t: title + '   (' + arr.length + ' words)', bold: true, size: 22, color: '16382F' }],
-        { shade: 'EEF3EF', after: 50, before: 110 }));
+      dout.push(band(title + '   (' + arr.length + ' words)'));
       arr.forEach(w => {
         dn++;
         const prompt = label === 'ar' ? w.ar : w.en;
         const ans = isKey ? (label === 'ar' ? w.en : w.ar) : '…………………………………………………………';
-        dout.push(para([{ t: dn + '. ', bold: true, size: 20, color: '8A3A32' }, { t: prompt + '   ' , size: 20, rtl: label === 'ar' }, { t: '  ' + ans, size: 20 }], { rtl: label === 'ar', after: 60 }));
+        dout.push(para([{ t: dn + '. ', bold: true, size: 20, color: '8A3A32' }, { t: prompt + '   ', size: 20, rtl: label === 'ar' }, { t: '  ' + ans, size: 20 }], { rtl: label === 'ar', after: 60 }));
       });
     });
   }
   const land = paper.orientation === 'landscape';
-  const body = paper.content === 'both'
-    ? twoCol(out.join(''), dout.join(''))
-    : (paper.content === 'dict' ? dout.join('') : out.join('') + dout.join(''));
+  let body;
+  if (paper.content === 'both') body = frameTable(out.join(''), dout.join(''), land);
+  else if (paper.content === 'dict') body = frameTable(dout.join(''), null, land);
+  else body = frameTable(out.join('') + dout.join(''), null, land);
   const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:footerReference w:type="default" r:id="rId3"/>
-    <w:pgSz w:w="${land ? 16838 : 11906}" w:h="${land ? 11906 : 16838}"${land ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="850" w:right="800" w:bottom="850" w:left="800" w:header="450" w:footer="400" w:gutter="0"/></w:sectPr>`;
+    <w:pgSz w:w="${land ? 16838 : 11906}" w:h="${land ? 11906 : 16838}"${land ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="700" w:right="800" w:bottom="700" w:left="800" w:header="300" w:footer="300" w:gutter="0"/></w:sectPr>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <w:body>${body}${sect}</w:body></w:document>`;
