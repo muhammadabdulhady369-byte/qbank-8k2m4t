@@ -1,7 +1,7 @@
 {
- "name": "بنك الأسئلة · The Infinity Series",
- "short_name": "بنك الأسئلة",
- "description": "بنك أسئلة ومولّد امتحانات — The Infinity Series",
+ "name": "Question Bank · The Infinity Series",
+ "short_name": "Question Bank",
+ "description": "Question Bank — بنك أسئلة ومولّد امتحانات · The Infinity Series",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
