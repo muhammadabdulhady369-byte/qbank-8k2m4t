@@ -1446,12 +1446,20 @@ ACT2.packimport = async d => {
   try {
     const r = await fetch('packs/' + id + '.json?_=' + Date.now(), { cache: 'no-store' });
     const pack = await r.json();
-    const have = new Set(DB.questions.map(q => _normQ(q.text) + '|' + q.grade));
-    let added = 0;
+    const byKey = new Map(DB.questions.map(q => [_normQ(q.text) + '|' + q.grade, q]));
+    let added = 0, updated = 0;
     (pack.questions || []).forEach(q => {
+      if (!q.text) return;
       const k = _normQ(q.text) + '|' + q.grade;
-      if (!q.text || have.has(k)) return;
-      have.add(k);
+      const ex = byKey.get(k);
+      if (ex) {
+        let ch = false;
+        if ((!ex.choices || !ex.choices.length) && q.choices && q.choices.length) { ex.choices = q.choices.slice(); ch = true; }
+        if (!ex.answer && q.answer) { ex.answer = q.answer; ch = true; }
+        if (ch) updated++;
+        return;
+      }
+      byKey.set(k, true);
       DB.questions.push({
         id: uid('q_'), grade: q.grade || 'm1', school: q.school || 'gov',
         unit: q.unit || '', lesson: q.lesson || '', type: q.type || 'mcq_vocab',
@@ -1461,7 +1469,7 @@ ACT2.packimport = async d => {
       added++;
     });
     saveDB(true);
-    toast('دخل ' + added + ' سؤال البنك');
+    toast('دخل ' + added + ' سؤال' + (updated ? ' · اتحدّث ' + updated : ''));
     go('#bank');
   } catch (e) {
     toast('الحزمة مش موجودة');
@@ -3067,4 +3075,4 @@ ACT = function (act, d, el) {
   return _ACT_y(act, d, el);
 };
 
-/* END 20261231-1136 */
+/* END 20261231-1151 */
