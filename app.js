@@ -856,6 +856,34 @@ function makeParsed(o) {
 }
 
 /* أفعال شاشة اللصق */
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
+async function paperPdf() {
+  const p = UI.paper; if (!p) return;
+  toast('بيجهّز الـPDF…');
+  try {
+    if (!window.html2canvas) await loadScript('https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js');
+    if (!window.jspdf) await loadScript('https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js');
+    const el = document.querySelector('.paper');
+    const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    const land = p.orientation === 'landscape';
+    const jsPDF = window.jspdf.jsPDF;
+    const pdf = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+    const pageHpx = canvas.width * ph / pw;
+    let y = 0;
+    while (y < canvas.height) {
+      const sliceH = Math.min(pageHpx, canvas.height - y);
+      const c2 = document.createElement('canvas'); c2.width = canvas.width; c2.height = Math.max(1, Math.round(sliceH));
+      c2.getContext('2d').drawImage(canvas, 0, y, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+      if (y > 0) pdf.addPage();
+      pdf.addImage(c2.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, pw, sliceH * pw / canvas.width);
+      y += sliceH;
+    }
+    pdf.save(safeName((p.title || 'exam') + ' - ' + GAR(p.grade)) + '.pdf');
+    toast('اتنزّل الـPDF');
+  } catch (e) { toast('مش قادر يعمل الـPDF — جرّب تاني'); }
+}
+
 const ACT2 = {
   parse() {
     const raw = $('#p-text').value;
@@ -1156,6 +1184,7 @@ function genPaper(grade, title) {
     }
   }
   const used = new Set();
+  const usedTxt = new Set();
   const sections = [];
   const warns = [];
   const short = [];
@@ -1163,9 +1192,9 @@ function genPaper(grade, title) {
   const inScope = q => q.grade === grade && (!q.school || q.school === school) && qInScope(q);
   spec.forEach(s => {
     const n = +s.n || 0; if (!n) return;
-    const cands = DB.questions.filter(q => inScope(q) && q.type === s.t && !used.has(q.id));
+    const cands = DB.questions.filter(q => inScope(q) && q.type === s.t && !used.has(q.id) && !usedTxt.has(_normQ(q.text)));
     const picked = pickBalanced(cands, n);
-    picked.forEach(q => used.add(q.id));
+    picked.forEach(q => { used.add(q.id); usedTxt.add(_normQ(q.text)); });
     if (picked.length < n) { const msg = T(s.t).ar + ': متاح ' + picked.length + ' من ' + n; warns.push(msg); short.push(msg); }
     if (picked.length) sections.push({ type: s.t, marks: +s.m || 1, items: picked });
   });
@@ -1404,7 +1433,8 @@ routes.paper = () => {
     <div class="page-sub">${esc(p.title)} · ${esc(GAR(p.grade))} · ${p.totalMarks} درجة${p.saved ? ' · محفوظة في السجل' : ''}</div>
   </div>
   <div class="rowbtns noprint" style="margin-bottom:10px">
-    <button class="btn sm" data-act="printpaper">طباعة / PDF</button>
+    <button class="btn sm" data-act="pdfpaper">تحميل PDF</button>
+    <button class="btn btn-ghost sm" data-act="printpaper">طباعة</button>
     <button class="btn btn-ghost sm" data-act="wordpaper">تنزيل Word</button>
     <button class="btn btn-ghost sm" data-act="goto" data-to="#key">مفتاح الإجابة</button>
     <button class="btn btn-ghost sm" data-act="goto" data-to="#gen">المولّد</button>
@@ -1864,6 +1894,7 @@ const ACT3 = {
     closeSheet(); UI.paper = p; go('#paper');
   },
   printpaper() { window.print(); },
+  pdfpaper() { paperPdf(); },
   printkey() { window.print(); },
   wordpaper() {
     const p = UI.paper; if (!p) return;
