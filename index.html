@@ -474,6 +474,16 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .paper .dtable td.dblank{width:45%}
 .paper .dtable td.ar{direction:rtl;text-align:right}
 .paper .dtable tr{page-break-inside:avoid}
+
+/* ---- landscape + two columns ---- */
+.paper.landscape{max-width:1100px;font-size:11.5pt}
+.paper .cols{display:grid;grid-template-columns:1fr 1fr;gap:8mm;align-items:start}
+.paper .cols .col{min-width:0}
+@media print{
+  .paper.landscape{padding:9mm 10mm;font-size:11pt}
+  .paper.landscape .q .qt,.paper.landscape .q .ch div,.paper.landscape .dtable td{font-size:11pt}
+  .paper .cols{grid-template-columns:1fr 1fr}
+}
 </style>
 </head>
 <body>
@@ -620,6 +630,7 @@ const UI = {
   pasteMeta: { grade: '', unit: '', lesson: '', type: '' },
   specGrade: 'm1',
   selUnits: new Set(), selLessons: new Set(),
+  paperOpts: { orientation: 'portrait', content: 'questions', dictN: 10, dictDir: 'ar2en' },
   paper: null,           // الورقة المولّدة
   keyOnly: false,
   editId: null
@@ -1361,6 +1372,30 @@ routes.gen = () => {
       <input id="g-title" value="${esc(UI.paper && UI.paper.grade === g ? UI.paper.title : '')}" placeholder="English Exam — Term 1">
     </div>
   </div>
+  <div class="sechead"><h2>اتجاه الورقة</h2></div>
+  <div class="filters">
+    <button class="chip" data-act="porient" data-u="portrait" aria-pressed="${UI.paperOpts.orientation === 'portrait'}">طولي</button>
+    <button class="chip" data-act="porient" data-u="landscape" aria-pressed="${UI.paperOpts.orientation === 'landscape'}">بالعرض</button>
+  </div>
+  <div class="sechead"><h2>محتوى الورقة</h2></div>
+  <div class="filters">
+    <button class="chip" data-act="pcontent" data-u="questions" aria-pressed="${UI.paperOpts.content === 'questions'}">أسئلة بس</button>
+    <button class="chip" data-act="pcontent" data-u="dict" aria-pressed="${UI.paperOpts.content === 'dict'}">تسميع بس</button>
+    <button class="chip" data-act="pcontent" data-u="both" aria-pressed="${UI.paperOpts.content === 'both'}">الاتنين مع بعض</button>
+  </div>
+  ${UI.paperOpts.content !== 'questions' ? `
+  <div class="frow" style="margin-top:9px">
+    <div class="fld"><label>عدد كلمات التسميع</label><input id="g-dictn" type="number" min="1" max="40" value="${UI.paperOpts.dictN}"></div>
+    <div class="fld"><label>اتجاه التسميع</label>
+      <select id="g-dictdir">
+        <option value="ar2en" ${UI.paperOpts.dictDir === 'ar2en' ? 'selected' : ''}>عربي → إنجليزي</option>
+        <option value="en2ar" ${UI.paperOpts.dictDir === 'en2ar' ? 'selected' : ''}>إنجليزي → عربي</option>
+        <option value="mix" ${UI.paperOpts.dictDir === 'mix' ? 'selected' : ''}>مختلط</option>
+      </select>
+    </div>
+  </div>
+  ${UI.paperOpts.content === 'both' ? '<div class="warnline">لما تختار الاتنين، الورقة بتطلع بالعرض بعمودين — عمود أسئلة وعمود تسميع.</div>' : ''}
+  ` : ''}
   <div class="spectotal"><span>الإجمالي</span><span id="gtot">${totalQ} سؤال · ${totalM} درجة</span></div>
   ${missing.length ? `<div class="warnline">ناقص أسئلة في: ${missing.map(s => T(s.t).ar + ' (' + avail(s.t) + '/' + s.n + ')').join(' · ')} — الورقة هتطلع بالمتاح.</div>` : ''}
   <button class="btn btn-block bigbtn" data-act="genpaper" style="margin-top:10px">ولّد الورقة</button>
@@ -1392,6 +1427,10 @@ routes.after_gen = () => {
     specOf(UI.specGrade).push({ t: at.value, n: 1, m: T(at.value).kind === 'mcq' ? 1 : 2 });
     saveDB(); route();
   });
+  const dn = $('#g-dictn');
+  if (dn) dn.addEventListener('input', () => { UI.paperOpts.dictN = clampInt(dn.value, 1, 40); });
+  const dd = $('#g-dictdir');
+  if (dd) dd.addEventListener('change', () => { UI.paperOpts.dictDir = dd.value; });
 };
 
 /* ---------- التوليد ---------- */
@@ -1436,9 +1475,28 @@ function genPaper(grade, title) {
   });
   const totalMarks = sections.reduce((a, s) => a + s.items.length * s.marks, 0);
   const id = uid('e_');
+  const opts = UI.paperOpts;
+  let dict = null;
+  if (opts.content !== 'questions') {
+    const wp = DB.words.filter(w => w.grade === grade
+      && (!UI.selUnits.size || UI.selUnits.has(w.unit))
+      && (!UI.selLessons.size || UI.selLessons.has(w.lesson))).slice();
+    shuffle(wp);
+    const take = wp.slice(0, Math.min(opts.dictN || 10, wp.length));
+    const parts = { en2ar: [], ar2en: [] };
+    take.forEach((w, i) => {
+      let dir = opts.dictDir;
+      if (dir === 'mix') dir = i % 2 ? 'en2ar' : 'ar2en';
+      parts[dir].push(w);
+    });
+    if (take.length) dict = { parts: parts, total: take.length };
+    else warns.push('مفيش كلمات تسميع في النطاق المختار');
+  }
+  const orientation = (opts.content === 'both') ? 'landscape' : opts.orientation;
   return {
     id, grade, title: title || ('English Exam — ' + GAR(grade)),
     date: todayISO(), sections, totalMarks, warns, saved: false,
+    content: opts.content, orientation: orientation, dict: dict,
     created: new Date().toISOString()
   };
 }
@@ -1488,7 +1546,12 @@ function paperHTML(paper, mode) {
     return `<div class="sec"><h3>${esc(b.en)}<span>${b.marks} marks</span></h3>${qs}</div>`;
   }).join('');
 
-  return `<div class="paper">
+  const both = paper.content === 'both' && paper.dict;
+  const dictOnly = paper.content === 'dict';
+  const qBlock = secs;
+  const dBlock = paper.dict ? dictBlockHTML(paper.dict, isKey) : '';
+  const cls = 'paper' + (paper.orientation === 'landscape' ? ' landscape' : '') + (both ? ' two' : '');
+  return `<div class="${cls}">
     <div class="wm">${wmTiles()}</div>
     <div class="ph">
       <div class="pl">The Infinity Series<br><span style="font-weight:600;color:#5c6157">English</span></div>
@@ -1501,9 +1564,16 @@ function paperHTML(paper, mode) {
       <div><i>Name:</i> ………………………………………</div><div><i>Class:</i> ……………………</div>
       <div><i>Date:</i> ………………………………………</div><div><i>Total:</i> ${paper.totalMarks} marks</div>
     </div>`}
-    ${secs}
+    ${both ? `<div class="cols"><div class="col">${qBlock}</div><div class="col">${dBlock}</div></div>`
+      : (dictOnly ? dBlock : qBlock)}
     <div class="pfoot"><span>The Infinity Series · MA</span><span>${esc(GAR(paper.grade))}</span></div>
   </div>`;
+}
+
+function setPageOrient(o) {
+  let el = document.getElementById('pageorient');
+  if (!el) { el = document.createElement('style'); el.id = 'pageorient'; document.head.appendChild(el); }
+  el.textContent = '@page{size:A4 ' + (o === 'landscape' ? 'landscape' : 'portrait') + ';margin:8mm}';
 }
 
 routes.paper = () => {
@@ -1527,6 +1597,9 @@ routes.paper = () => {
   </div>
   <div class="savenote noprint">لو مش عايز تسجل الاستخدام، اطبع أو نزّل Word على طول</div>`;
 };
+
+routes.after_paper = () => { if (UI.paper) setPageOrient(UI.paper.orientation); };
+routes.after_key = () => { if (UI.paper) setPageOrient(UI.paper.orientation); };
 
 routes.key = () => {
   const p = UI.paper;
@@ -1627,6 +1700,8 @@ routes.after_more = () => {
 
 /* ---------- أفعال إضافية ---------- */
 const ACT3 = {
+  porient(d) { UI.paperOpts.orientation = d.u; route(); },
+  pcontent(d) { UI.paperOpts.content = d.u; route(); },
   gunit(d) {
     const u = d.u || '';
     if (!u) UI.selUnits.clear();
@@ -2064,8 +2139,18 @@ const APP_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Infinity Question Bank</Application></Properties>`;
 
 /* المحتوى: ورقة الامتحان أو مفتاح الإجابة */
+function twoCol(left, right) {
+  const w = 5300;
+  const cell = c => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:tcMar><w:right w:w="220" w:type="dxa"/><w:left w:w="220" w:type="dxa"/></w:tcMar></w:tcPr>${c || para('')}</w:tc>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>
+    <w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="single" w:sz="4" w:color="CFDCD4"/></w:tblBorders>
+    </w:tblPr><w:tblGrid><w:gridCol w:w="${w}"/><w:gridCol w:w="${w}"/></w:tblGrid>
+    <w:tr>${cell(left)}${cell(right)}</w:tr></w:tbl>`;
+}
+
 function bodyXml(paper, mode) {
   const out = [];
+  const dout = [];
   const isKey = mode === 'key';
   out.push(para([{ t: (paper.title || 'English Exam'), bold: true, size: 30, color: '16382F' }], { align: 'center', after: 40, rtl: false }));
   out.push(para([{ t: GAR(paper.grade) + '  ·  ' + (paper.date || todayISO()) + '  ·  ' + (isKey ? 'Answer Key' : 'Total: ' + paper.totalMarks + ' marks'), size: 18, color: '5C6157' }], { align: 'center', after: 120, rtl: true }));
@@ -2105,11 +2190,32 @@ function bodyXml(paper, mode) {
     });
   });
 
+  // بلوك التسميع
+  if (paper.dict) {
+    const dparts = [['ar2en', 'Write the English word', 'ar'], ['en2ar', 'Write the Arabic meaning', 'en']];
+    let dn = 0;
+    dparts.forEach(([k, title, label]) => {
+      const arr = (paper.dict.parts || {})[k] || [];
+      if (!arr.length) return;
+      dout.push(para([{ t: title + '   (' + arr.length + ' words)', bold: true, size: 22, color: '16382F' }],
+        { shade: 'EEF3EF', after: 50, before: 110 }));
+      arr.forEach(w => {
+        dn++;
+        const prompt = label === 'ar' ? w.ar : w.en;
+        const ans = isKey ? (label === 'ar' ? w.en : w.ar) : '…………………………………………………………';
+        dout.push(para([{ t: dn + '. ', bold: true, size: 20, color: '8A3A32' }, { t: prompt + '   ' , size: 20, rtl: label === 'ar' }, { t: '  ' + ans, size: 20 }], { rtl: label === 'ar', after: 60 }));
+      });
+    });
+  }
+  const land = paper.orientation === 'landscape';
+  const body = paper.content === 'both'
+    ? twoCol(out.join(''), dout.join(''))
+    : (paper.content === 'dict' ? dout.join('') : out.join('') + dout.join(''));
   const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:footerReference w:type="default" r:id="rId3"/>
-    <w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1020" w:right="907" w:bottom="1020" w:left="907" w:header="500" w:footer="440" w:gutter="0"/></w:sectPr>`;
+    <w:pgSz w:w="${land ? 16838 : 11906}" w:h="${land ? 11906 : 16838}"${land ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="850" w:right="800" w:bottom="850" w:left="800" w:header="450" w:footer="400" w:gutter="0"/></w:sectPr>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<w:body>${out.join('')}${sect}</w:body></w:document>`;
+<w:body>${body}${sect}</w:body></w:document>`;
 }
 
 function buildExamDocx(paper, mode) {
@@ -2313,6 +2419,24 @@ routes.dictkey = () => {
   </div>
   <div class="paperwrap">${dictPaperHTML(p, 'key')}</div>`;
 };
+
+/* بلوك التسميع جوه ورقة الامتحان (الاتنين مع بعض) */
+function dictBlockHTML(dict, isKey) {
+  let n = 0;
+  const part = (arr, title, promptLabel) => {
+    if (!arr.length) return '';
+    const body = arr.map(w => {
+      n++;
+      const prompt = promptLabel === 'ar' ? w.ar : w.en;
+      return `<tr><td class="dn">${n}</td><td class="${promptLabel === 'ar' ? 'ar' : ''}">${esc(prompt)}</td><td class="dblank">${isKey ? esc(promptLabel === 'ar' ? w.en : w.ar) : ''}</td></tr>`;
+    }).join('');
+    return `<div class="sec"><h3>${esc(title)}<span>${arr.length} words</span></h3>
+      <table class="dtable"><thead><tr><th>#</th><th>${promptLabel === 'ar' ? 'الكلمة بالعربي' : 'Word'}</th><th>${promptLabel === 'ar' ? 'Write it in English' : 'اكتب المعنى بالعربي'}</th></tr></thead>
+      <tbody>${body}</tbody></table></div>`;
+  };
+  return part(dict.parts.ar2en, 'Write the English word', 'ar')
+    + part(dict.parts.en2ar, 'Write the Arabic meaning', 'en');
+}
 
 /* ---------- أفعال الكلمات ---------- */
 const VACT = {
