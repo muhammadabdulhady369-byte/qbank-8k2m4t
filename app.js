@@ -1657,7 +1657,7 @@ document.addEventListener('DOMContentLoaded', () => {
   route();
   try { if (typeof autoSyncOnBoot === 'function') autoSyncOnBoot(); } catch (e) {}
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js?v=20261231b').catch(() => {});
   }
 });
 
@@ -3076,4 +3076,4 @@ ACT = function (act, d, el) {
   return _ACT_y(act, d, el);
 };
 
-/* END 20261231-1152 */
+/* END 20261231-1153 */
