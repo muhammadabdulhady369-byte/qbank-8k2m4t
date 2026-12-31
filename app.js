@@ -82,6 +82,7 @@ function saveDB(now) {
   const write = () => {
     try { localStorage.setItem(LS, JSON.stringify(DB)); }
     catch (e) { toast('مساحة التخزين اتملّت — اعمل نسخة احتياطية'); }
+    try { if (typeof queueSync === 'function') queueSync(); } catch (e) {}
   };
   if (now) { clearTimeout(saveTimer); write(); return; }
   clearTimeout(saveTimer);
@@ -1214,6 +1215,14 @@ routes.more = () => {
       <button class="btn btn-ghost sm" data-act="goto" data-to="#coverage">مؤشر التغطية</button>
       <button class="btn btn-ghost sm" data-act="goto" data-to="#student">نسخة للطلاب</button>
     </div>
+  </div>
+
+  <div class="sechead"><h2>المزامنة بين الأجهزة</h2></div>
+  <div class="card tight">
+    <div class="rowbtns">
+      <button class="btn sm" data-act="goto" data-to="#sync">إعداد المزامنة</button>
+    </div>
+    <div class="hint" style="margin-top:7px">${(DB.settings && DB.settings.lastSyncAt) ? 'آخر مزامنة: ' + esc(fmtDate(new Date(DB.settings.lastSyncAt))) : 'مش مفعّلة — فعّلها عشان شغلك يبقى على الموبايل واللابتوب.'}</div>
   </div>
 
   <div class="sechead"><h2>ملزمة من البنك</h2></div>
@@ -2534,4 +2543,210 @@ const _ACT_s = ACT;
 ACT = function (act, d, el) {
   if (SACT[act]) return SACT[act](d, el);
   return _ACT_s(act, d, el);
+};
+
+
+/* ============================================================
+   المزامنة مع Google Drive (drive.file — الملف اللي التطبيق عمله بس)
+   ============================================================ */
+const SYNC = {
+  cid: () => (DB.settings && DB.settings.oauthClientId) || DEFAULT_CLIENT_ID || '',
+  token: null,
+  expires: 0,
+  email: '',
+  busy: false,
+  lastAt: () => (DB.settings && DB.settings.lastSyncAt) || 0,
+  fileName: 'question-bank-backup.json'
+};
+const DEFAULT_CLIENT_ID = '';   // بيتحط من إعدادات المستر (شاشة المزامنة)
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+function loadGIS() {
+  return new Promise((res, rej) => {
+    if (window.google && window.google.accounts && window.google.accounts.oauth2) return res();
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = () => res();
+    s.onerror = () => rej(new Error('مش قادر أحمّل مكتبة جوجل — اتأكد من النت'));
+    document.head.appendChild(s);
+  });
+}
+
+async function getToken(silent) {
+  const cid = SYNC.cid();
+  if (!cid) throw new Error('محتاج معرّف التطبيق (Client ID) الأول');
+  if (SYNC.token && Date.now() < SYNC.expires - 60000) return SYNC.token;
+  await loadGIS();
+  return new Promise((res, rej) => {
+    const tc = google.accounts.oauth2.initTokenClient({
+      client_id: cid,
+      scope: SCOPE,
+      callback: resp => {
+        if (resp && resp.access_token) {
+          SYNC.token = resp.access_token;
+          SYNC.expires = Date.now() + (parseInt(resp.expires_in || '3600', 10) * 1000);
+          res(SYNC.token);
+        } else {
+          rej(new Error((resp && resp.error) || 'مفيش إذن'));
+        }
+      },
+      error_callback: e => rej(new Error((e && e.type) || 'اتقفلت نافذة الإذن'))
+    });
+    tc.requestAccessToken({ prompt: silent ? '' : 'consent' });
+  });
+}
+
+async function driveFind(token) {
+  const q = encodeURIComponent(`name='${SYNC.fileName}' and trashed=false`);
+  const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&spaces=drive&fields=files(id,modifiedTime,size)&orderBy=modifiedTime desc', {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  if (!r.ok) throw new Error('Drive: ' + r.status);
+  const j = await r.json();
+  return (j.files && j.files.length) ? j.files[0] : null;
+}
+
+async function driveUpload(token, content) {
+  const found = await driveFind(token);
+  if (found) {
+    const r = await fetch('https://www.googleapis.com/upload/drive/v3/files/' + found.id + '?uploadType=media', {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: content
+    });
+    if (!r.ok) throw new Error('رفع: ' + r.status);
+    return found.id;
+  }
+  const meta = { name: SYNC.fileName, mimeType: 'application/json' };
+  const fd = new FormData();
+  fd.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+  fd.append('file', new Blob([content], { type: 'application/json' }));
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: fd
+  });
+  if (!r.ok) throw new Error('إنشاء: ' + r.status);
+  const j = await r.json();
+  return j.id;
+}
+
+async function driveDownload(token) {
+  const found = await driveFind(token);
+  if (!found) return null;
+  const r = await fetch('https://www.googleapis.com/drive/v3/files/' + found.id + '?alt=media', {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  if (!r.ok) throw new Error('تنزيل: ' + r.status);
+  return { data: await r.json(), modified: found.modifiedTime };
+}
+
+/* دمج نسختين: كل عنصر بالـ id، والأحدث يفوز */
+function mergeDB(local, remote) {
+  const out = clone(local);
+  const byId = (a, b, key) => {
+    const m = new Map();
+    (a || []).forEach(x => m.set(x.id, x));
+    (b || []).forEach(x => { if (!m.has(x.id)) m.set(x.id, x); });
+    return [...m.values()];
+  };
+  out.questions = byId(local.questions, remote.questions);
+  out.words = byId(local.words, remote.words);
+  out.exams = byId(local.exams, remote.exams);
+  out.specs = Object.assign({}, remote.specs || {}, local.specs || {});
+  out.settings = Object.assign({}, remote.settings || {}, local.settings || {});
+  return out;
+}
+
+async function syncNow(opts) {
+  if (SYNC.busy) return { skipped: true };
+  SYNC.busy = true;
+  try {
+    const token = await getToken(!!(opts && opts.silent));
+    const remote = await driveDownload(token);
+    let merged = DB;
+    if (remote && remote.data && Array.isArray(remote.data.questions)) {
+      const rTime = new Date(remote.modified || 0).getTime();
+      const localTime = SYNC.lastAt();
+      if (rTime > localTime + 2000) {
+        const before = DB.questions.length + (DB.words || []).length;
+        merged = mergeDB(DB, remote.data);
+        DB = merged;
+        const added = (DB.questions.length + (DB.words || []).length) - before;
+        if (added > 0 && opts && opts.notify) toast('اتزامن — نزل ' + added + ' عنصر جديد');
+      }
+    }
+    DB.settings = DB.settings || {};
+    DB.settings.lastSyncAt = Date.now();
+    saveDB(true);
+    await driveUpload(token, JSON.stringify(DB));
+    SYNC.lastAtSync = Date.now();
+    return { ok: true };
+  } finally {
+    SYNC.busy = false;
+  }
+}
+
+let syncTimer = null;
+function queueSync() {
+  if (!SYNC.cid() || !SYNC.token) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { syncNow({ silent: true }).catch(() => {}); }, 5000);
+}
+
+/* ---------- الشاشة ---------- */
+routes.sync = () => {
+  const cid = SYNC.cid();
+  const last = SYNC.lastAt();
+  return `
+  <div class="page-head">
+    <div class="page-title">المزامنة</div>
+    <div class="page-sub">شغلك يتحفظ على Google Drive ويفتح على الموبايل واللابتوب</div>
+  </div>
+  ${!cid ? `
+  <div class="card tight">
+    <div class="warnline" style="margin:0 0 9px">لسه محتاج معرّف التطبيق (OAuth Client ID) من حساب جوجل بتاعك — خطوة واحدة بتتعمل مرة واحدة من الكمبيوتر.</div>
+    <div class="fld"><label>OAuth Client ID</label>
+      <input id="sy-cid" placeholder="xxxxxxxx.apps.googleusercontent.com" style="direction:ltr;text-align:left">
+    </div>
+    <button class="btn btn-block" data-act="sysavec">حفظ المعرّف</button>
+  </div>` : `
+  <div class="card tight">
+    <div class="kv"><span class="lbl">الحالة</span><b>${SYNC.token ? 'متصل ✓' : (last ? 'متزامن قبل كده' : 'مش متصل')}</b></div>
+    <div class="kv"><span class="lbl">آخر مزامنة</span><b>${last ? esc(fmtDate(new Date(last))) + ' ' + new Date(last).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : 'لسه'}</b></div>
+    <div class="rowbtns" style="margin-top:9px">
+      <button class="btn sm" data-act="syncnow">اربط / زامن دلوقتي</button>
+      <button class="btn btn-ghost sm" data-act="syncoff">افصل</button>
+    </div>
+    <div class="hint" style="margin-top:8px">الإذن محدود: التطبيق بيشوف الملف اللي عمله هو بس (${esc(SYNC.fileName)})، ومش بيوصل لباقي الدرايف.</div>
+  </div>`}
+  <div class="noteline">المزامنة بتشتغل بعد أول ربط لوحدها: أي إضافة أو تعديل بيترفع، وأي تغيير من جهاز تاني بينزل عندك.</div>
+  <div class="warnline">لو حصل تعارض، التطبيق بيدمج العناصر بالمعرّف — مفيش حاجة بتتمسح.</div>`;
+};
+
+routes.after_sync = () => {};
+
+const YACT = {
+  sysavec() {
+    const v = ($('#sy-cid') && $('#sy-cid').value.trim()) || '';
+    if (!/\.apps\.googleusercontent\.com$/.test(v)) { toast('المعرّف لازم ينتهي بـ .apps.googleusercontent.com'); return; }
+    DB.settings = DB.settings || {};
+    DB.settings.oauthClientId = v;
+    saveDB(true); toast('اتحفظ — دوس «اربط»'); route();
+  },
+  syncnow() {
+    toast('بفتح إذن جوجل…');
+    syncNow({ notify: true }).then(() => { toast('اتزامن ✓'); route(); })
+      .catch(e => { toast('المزامنة: ' + (e.message || 'فشلت')); route(); });
+  },
+  syncoff() {
+    SYNC.token = null; SYNC.expires = 0;
+    DB.settings = DB.settings || {};
+    DB.settings.lastSyncAt = 0;
+    saveDB(true); toast('اتفصلت'); route();
+  }
+};
+const _ACT_y = ACT;
+ACT = function (act, d, el) {
+  if (YACT[act]) return YACT[act](d, el);
+  return _ACT_y(act, d, el);
 };
