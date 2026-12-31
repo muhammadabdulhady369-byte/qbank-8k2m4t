@@ -1152,7 +1152,13 @@ function paperSampleHTML(paper, mode) {
         : (LINES_TYPES.includes(it.type)
           ? Array.from({ length: Math.max(1, Math.min(3, Math.round(it.marks))) }).map(() => '<div class="ln"></div>').join('')
           : '<div class="ln"></div>');
-      const cleanQ = String(q.text || '').replace(/^\s*choose\s+the\s+correct\s+answer\s*:?\s*/i, '').replace(/^\s*choose\s*:?\s*/i, '');
+      let cleanQ = String(q.text || '').trim();
+      const INSTR = [/^choose\s+the\s+correct\s+answer[^:]{0,40}:\s*/i, /^complete\s+the\s+text[^:]{0,80}:\s*/i,
+        /^read\s+the\s+passage[^:]{0,40}:\s*/i, /^read\s+and\s+answer[^:]{0,40}:\s*/i,
+        /^answer\s+the\s+following\s+questions[^:]{0,20}:\s*/i, /^rewrite[^:]{0,80}:\s*/i,
+        /^complete\s+the\s+dialogue[^:]{0,40}:\s*/i, /^choose\s*:\s*/i];
+      for (const re of INSTR) { const m = cleanQ.match(re); if (m) { cleanQ = cleanQ.slice(m[0].length).trim(); break; } }
+      cleanQ = cleanQ.replace(/^\d{1,3}[.)]\s+/, '');
       const body = isKey ? `<span class="t ans ${isArabic(q.answer) ? 'ar' : ''}">${esc(q.answer || '—')}</span>` : `<span class="t">${esc(cleanQ)}</span>${choices}`;
       return `<div class="qq"><span class="n">${n}-</span><div class="qb">${body}</div></div>`;
     }).join('');
