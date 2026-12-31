@@ -1756,6 +1756,7 @@ routes.more = () => {
     <div class="rowbtns">
       <button class="btn sm" data-act="goto" data-to="#booklet">ملزمة من البنك</button>
       <button class="btn btn-ghost sm" data-act="goto" data-to="#dupes">تنضيف المكرر</button>
+      <button class="btn btn-ghost sm" data-act="goto" data-to="#coverage">مؤشر التغطية</button>
     </div>
   </div>
 
@@ -2805,6 +2806,86 @@ const _ACT_d = ACT;
 ACT = function (act, d, el) {
   if (DACT[act]) return DACT[act](d, el);
   return _ACT_d(act, d, el);
+};
+
+
+/* ============================================================
+   مؤشر التغطية — أي درس فيه أسئلة قليلة
+   ============================================================ */
+const CUI = { grade: 'm1', min: 3 };
+
+function coverageRows(grade) {
+  const qs = DB.questions.filter(q => q.grade === grade);
+  const ws = (DB.words || []).filter(w => w.grade === grade);
+  const map = new Map();
+  const keyOf = (u, l) => (u || '—') + '\u0001' + (l || '—');
+  const touch = (u, l) => {
+    const k = keyOf(u, l);
+    if (!map.has(k)) map.set(k, { unit: u || '—', lesson: l || '—', q: 0, w: 0, types: {} });
+    return map.get(k);
+  };
+  qs.forEach(q => { const r = touch(q.unit, q.lesson); r.q++; r.types[q.type] = (r.types[q.type] || 0) + 1; });
+  ws.forEach(w => { const r = touch(w.unit, w.lesson); r.w++; });
+  const rows = [...map.values()].sort((a, b) =>
+    String(a.unit).localeCompare(String(b.unit)) || String(a.lesson).localeCompare(String(b.lesson)));
+  rows.forEach(r => {
+    r.state = r.q === 0 ? 'empty' : (r.q < CUI.min ? 'thin' : (r.q < CUI.min * 2 ? 'ok' : 'good'));
+  });
+  return rows;
+}
+
+routes.coverage = () => {
+  const rows = coverageRows(CUI.grade);
+  const totalQ = rows.reduce((a, r) => a + r.q, 0);
+  const thin = rows.filter(r => r.state === 'thin' || r.state === 'empty');
+  const label = { empty: 'مفيش أسئلة', thin: 'قليل', ok: 'مقبول', good: 'كويس' };
+  return `
+  <div class="page-head">
+    <div class="page-title">مؤشر التغطية</div>
+    <div class="page-sub">${rows.length} درس · ${totalQ} سؤال · ${thin.length} محتاج شغل</div>
+  </div>
+  <div class="frow" style="margin-bottom:10px">
+    <div class="fld"><label>الصف</label>
+      <select id="c-grade">${GRADES.map(g => `<option value="${g.id}" ${CUI.grade === g.id ? 'selected' : ''}>${g.ar}</option>`).join('')}</select>
+    </div>
+    <div class="fld"><label>حد «قليل»</label>
+      <input id="c-min" type="number" min="1" max="20" value="${CUI.min}">
+    </div>
+  </div>
+  ${rows.length ? `
+  <div class="pstat">
+    <div class="p"><b>${totalQ}</b><small>سؤال</small></div>
+    <div class="p"><b>${rows.filter(r => r.state === 'good').length}</b><small>درس كويس</small></div>
+    <div class="p"><b style="color:#8a6420">${rows.filter(r => r.state === 'thin' || r.state === 'ok').length}</b><small>محتاج زيادة</small></div>
+    <div class="p"><b style="color:#8a3a32">${rows.filter(r => r.state === 'empty').length}</b><small>فاضي</small></div>
+  </div>
+  <div class="spec" style="display:block">
+    <div class="sh" style="grid-template-columns:1fr 52px 52px 70px"><div>الوحدة / الدرس</div><div style="text-align:center">أسئلة</div><div style="text-align:center">كلمات</div><div style="text-align:center">الحالة</div></div>
+    ${rows.map(r => `<div class="sr" style="grid-template-columns:1fr 52px 52px 70px">
+      <div class="nm">${esc(r.lesson)}<small>${esc(r.unit)}${Object.keys(r.types).length ? ' · ' + Object.keys(r.types).map(t => T(t).ar.split(' ')[0]).slice(0, 3).join('، ') : ''}</small></div>
+      <div class="av" style="text-align:center;font-weight:800;color:${r.state === 'empty' ? '#8a3a32' : (r.state === 'thin' ? '#8a6420' : '#1e4d42')}">${r.q}</div>
+      <div class="av" style="text-align:center">${r.w}</div>
+      <div class="av" style="text-align:center"><span class="pill ${r.state === 'good' ? 'ok' : (r.state === 'ok' ? 'gold' : 'red')}">${label[r.state]}</span></div>
+    </div>`).join('')}
+  </div>
+  ${thin.length ? `<div class="warnline">أضعف الدروس: ${thin.slice(0, 5).map(r => esc(r.unit) + ' · ' + esc(r.lesson) + ' (' + r.q + ')').join(' — ')}</div>` : ''}
+  <button class="btn btn-ghost btn-block" data-act="goto" data-to="#booklet" style="margin-top:10px">اعمل ملزمة لدرس ناقص</button>
+  ` : '<div class="card tight"><div class="empty">مفيش أسئلة في الصف ده لسه</div></div>'}
+  <div class="savenote">العدّاد بيعتمد على الوحدة والدرس اللي مسجلين على كل سؤال وكلمة</div>`;
+};
+
+routes.after_coverage = () => {
+  const g = $('#c-grade');
+  if (g) g.addEventListener('change', () => { CUI.grade = g.value; route(); });
+  const m = $('#c-min');
+  if (m) m.addEventListener('input', () => { CUI.min = clampInt(m.value, 1, 20); route(); });
+};
+
+const CACT = {};
+const _ACT_c = ACT;
+ACT = function (act, d, el) {
+  if (CACT[act]) return CACT[act](d, el);
+  return _ACT_c(act, d, el);
 };
 </script>
 </body>
