@@ -501,7 +501,7 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 
 /* ---- ورقة بنموذج المستر: إطارين (تسميع شمال / أسئلة يمين) ---- */
 .paper.sample{max-width:none;padding:6mm;font-size:11.5px;line-height:1.45;color:#111}
-.paper.sample .frames{display:grid;grid-template-columns:44% 1fr;gap:6mm;align-items:start}
+.paper.sample .frames{display:grid;grid-template-columns:44% 1fr;gap:6mm;align-items:stretch}
 .paper.sample .frame{border:2px solid #1f7a44;border-radius:5px;padding:4mm 3.5mm;min-height:180mm}
 .paper.sample .fhead{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;border-bottom:2px solid #1f7a44;padding-bottom:3px;margin-bottom:5px}
 .paper.sample .fh-l{display:flex;flex-direction:column;line-height:1.25}
@@ -537,6 +537,10 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 }
 .paper.sample .vtab .vd .dots{display:block;border-bottom:1px dotted #777;height:11px;margin-top:6px}
 .paper.sample .vtab .vd .ans{display:block;font-weight:700}
+
+.paper.sample .spill{display:block}
+.paper.sample .spill .sband{margin-top:12px}
+.paper.sample .frame.left .spill:empty{display:none}
 </style>
 </head>
 <body>
