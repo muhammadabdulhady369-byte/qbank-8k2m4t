@@ -222,6 +222,7 @@ function emptyBank() {
       <button class="herobtn" data-act="goto" data-to="#paste">لصق دفعة أسئلة</button>
       <button class="herobtn" data-act="goto" data-to="#add">سؤال واحد</button>
       <button class="herobtn" data-act="loaddemo">تحميل 12 سؤال تجربة</button>
+      <button class="herobtn" data-act="goto" data-to="#packs">حزم جاهزة</button>
     </div>
   </div>
   <div class="section"><span class="dot"></span><h2>إزاي بيشتغل</h2></div>
@@ -1412,6 +1413,60 @@ routes.bookletpaper = () => {
 };
 
 routes.after_bookletpaper = () => { if (UI.booklet) setPageOrient('portrait'); };
+
+routes.packs = () => `
+  <div class="page-head">
+    <div class="page-title">حزم جاهزة</div>
+    <div class="page-sub">بنوك أسئلة جاهزة — استوردها بضغطة وتدخل البنك</div>
+  </div>
+  <div id="packs-list"><div class="empty">بيحمّل…</div></div>`;
+
+routes.after_packs = async () => {
+  const box = document.getElementById('packs-list');
+  if (!box) return;
+  try {
+    const r = await fetch('packs/index.json?_=' + Date.now(), { cache: 'no-store' });
+    const list = await r.json();
+    const packs = (list && list.packs) || [];
+    box.innerHTML = packs.length ? packs.map(p => `
+      <div class="card tight" style="margin-bottom:8px">
+        <div class="kv"><b>${esc(p.name)}</b></div>
+        <div class="kv"><span class="lbl">${p.count}</span><span>سؤال · ${esc(GAR(p.grade))}${p.note ? ' · ' + esc(p.note) : ''}</span></div>
+        <button class="btn btn-block" data-act="packimport" data-id="${esc(p.id)}" style="margin-top:6px">استورد الحزمة</button>
+      </div>`).join('') : '<div class="empty">مفيش حزم متاحة</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="empty">مش قادر يحمّل الحزم — محتاج إنترنت</div>';
+  }
+};
+
+const _normQ = t => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+ACT2.packimport = async d => {
+  const id = d && d.id; if (!id) return;
+  toast('بيستورد…');
+  try {
+    const r = await fetch('packs/' + id + '.json?_=' + Date.now(), { cache: 'no-store' });
+    const pack = await r.json();
+    const have = new Set(DB.questions.map(q => _normQ(q.text) + '|' + q.grade));
+    let added = 0;
+    (pack.questions || []).forEach(q => {
+      const k = _normQ(q.text) + '|' + q.grade;
+      if (!q.text || have.has(k)) return;
+      have.add(k);
+      DB.questions.push({
+        id: uid('q_'), grade: q.grade || 'm1', school: q.school || 'gov',
+        unit: q.unit || '', lesson: q.lesson || '', type: q.type || 'mcq_vocab',
+        text: q.text, choices: q.choices || [], answer: q.answer || '',
+        open: !!q.open, marks: q.marks || 1, created: new Date().toISOString(), uses: []
+      });
+      added++;
+    });
+    saveDB(true);
+    toast('دخل ' + added + ' سؤال البنك');
+    go('#bank');
+  } catch (e) {
+    toast('الحزمة مش موجودة');
+  }
+};
 
 routes.more = () => {
   const byGrade = GRADES.map(g => ({ g, n: DB.questions.filter(q => q.grade === g.id).length })).filter(x => x.n);
@@ -3012,4 +3067,4 @@ ACT = function (act, d, el) {
   return _ACT_y(act, d, el);
 };
 
-/* END 20261231-1116 */
+/* END 20261231-1136 */
