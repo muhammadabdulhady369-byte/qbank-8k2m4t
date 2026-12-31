@@ -852,17 +852,31 @@ routes.gen = () => {
   </div>` : '<div class="noteline">ضيف «الدرس» للأسئلة عشان تقدر تسحب من درس معيّن.</div>'}
 
   <div class="sechead"><h2>مواصفات الورقة</h2><span class="c">${scopeTxt}</span></div>
+  <div class="hint" style="margin-bottom:8px">حدّد شكل الورقة: عدد الأسئلة اللي هتطلع في الورقة، ودرجة كل سؤال. الشارة الرمادية بتقولك كام سؤال متاح عندك في القسم ده.</div>
   <div class="spec">
-    <div class="sh"><div>القسم</div><div style="text-align:center">عدد</div><div style="text-align:center">درجة</div><div></div></div>
     ${spec.map((s, i) => {
       const t = T(s.t); const a = avail(s.t);
-      return `<div class="sr" data-row="${i}">
-        <div class="nm">${t.ar}<small>${t.en}</small></div>
-        <input type="number" min="0" step="1" value="${s.n}" data-i="${i}" data-k="n">
-        <input type="number" min="0.5" step="0.5" value="${s.m}" data-i="${i}" data-k="m">
-        <div class="av ${a < (+s.n || 0) ? 'low' : ''}" data-av="${s.t}">${a}</div>
+      return `<div class="sr ${a === 0 ? 'zero' : ''}" data-row="${i}">
+        <div class="nm">${t.ar}<small>${t.en}</small>${a === 0 ? '<small class="zero-note">مفيش أسئلة متصنفة في القسم ده</small>' : ''}</div>
+        <div class="av ${a === 0 ? 'zero' : (a < (+s.n || 0) ? 'low' : '')}" data-av="${s.t}">${a === 0 ? 'مفيش' : 'متاح ' + a}</div>
+        <div class="stp">
+          <span class="lbl">عدد الأسئلة</span>
+          <button type="button" class="stb" data-act="specstep" data-i="${i}" data-k="n" data-d="-1" aria-label="أقل">−</button>
+          <input type="number" inputmode="numeric" pattern="[0-9]*" min="0" step="1" value="${s.n}" data-i="${i}" data-k="n">
+          <button type="button" class="stb" data-act="specstep" data-i="${i}" data-k="n" data-d="1" aria-label="أكتر">+</button>
+        </div>
+        <div class="stp">
+          <span class="lbl">درجة السؤال</span>
+          <button type="button" class="stb" data-act="specstep" data-i="${i}" data-k="m" data-d="-0.5" aria-label="أقل">−</button>
+          <input type="number" inputmode="decimal" min="0.5" step="0.5" value="${s.m}" data-i="${i}" data-k="m">
+          <button type="button" class="stb" data-act="specstep" data-i="${i}" data-k="m" data-d="0.5" aria-label="أكتر">+</button>
+        </div>
       </div>`;
     }).join('')}
+  </div>
+  <div class="frow" style="margin-bottom:12px;align-items:center;gap:10px">
+    <button class="btn" data-act="specsave" type="button">حفظ المواصفات</button>
+    <span class="hint" style="margin:0">التغيير بيتحفظ تلقائيًا، والزرار للتأكيد — وبيتطبق على أول ورقة تولّدها بعد كده.</span>
   </div>
   <div class="frow" style="margin-bottom:12px">
     <div class="fld"><label>ضيف قسم للورقة</label>
@@ -931,6 +945,8 @@ routes.after_gen = () => {
     row[inp.dataset.k] = inp.dataset.k === 'n' ? clampInt(inp.value, 0, 60) : Math.max(0.5, parseFloat(inp.value) || 1);
     saveDB(); upd();
   }));
+  const sv = $('[data-act="specsave"]');
+  if (sv) sv.addEventListener('click', () => { saveDB(); upd(); toast('المواصفات اتحفظت — هتتطبق على الورقة الجاية'); });
   const at = $('#g-addtype');
   at.addEventListener('change', () => {
     if (!at.value) return;
@@ -1456,7 +1472,13 @@ ACT2.packimport = async d => {
       const ex = byKey.get(k);
       if (ex) {
         let ch = false;
-        if ((!ex.choices || !ex.choices.length) && q.choices && q.choices.length) { ex.choices = q.choices.slice(); ch = true; }
+        // الحزمة هي المرجع في التصنيف: نحدّث النوع والدرجة والفتح لو اختلفوا
+        if (q.type && ex.type !== q.type) { ex.type = q.type; ch = true; }
+        if (q.marks && +ex.marks !== +q.marks) { ex.marks = q.marks; ch = true; }
+        if (typeof q.open === 'boolean' && !!ex.open !== !!q.open) { ex.open = !!q.open; ch = true; }
+        if (q.unit && ex.unit !== q.unit) { ex.unit = q.unit; ch = true; }
+        if (q.lesson && ex.lesson !== q.lesson) { ex.lesson = q.lesson; ch = true; }
+        if ((!ex.choices || ex.choices.length < (q.choices || []).length) && q.choices && q.choices.length) { ex.choices = q.choices.slice(); ch = true; }
         if (!ex.answer && q.answer) { ex.answer = q.answer; ch = true; }
         if (ch) updated++;
         return;
@@ -1591,6 +1613,18 @@ const ACT3 = {
     const b = UI.booklet; if (!b) return;
     download(buildExamDocx(b, 'paper'), safeName('booklet-' + b.grade + '-' + b.date) + '.docx');
     toast('اتنزلت الملزمة Word');
+  },
+  specstep(d) {
+    const spec = specOf(UI.specGrade); const row = spec[+d.i];
+    if (!row) return;
+    const k = d.k, step = parseFloat(d.d) || 0;
+    if (k === 'n') row.n = Math.max(0, Math.min(60, (+row.n || 0) + step));
+    else row.m = Math.max(0.5, Math.min(20, Math.round(((+row.m || 1) + step) * 2) / 2));
+    saveDB();
+    const inp = document.querySelector(`.spec input[data-i="${d.i}"][data-k="${k}"]`);
+    if (inp) inp.value = row[k];
+    const gt = $('#gtot');
+    if (gt) { const q2 = spec.reduce((a, s2) => a + (+s2.n || 0), 0); const m2 = spec.reduce((a, s2) => a + (+s2.n || 0) * (+s2.m || 0), 0); gt.textContent = q2 + ' سؤال · ' + m2 + ' درجة'; }
   },
   setschool(d) { UI.school = d.u; if (typeof WUI !== 'undefined') WUI.school = d.u; UI.selUnits.clear(); UI.selLessons.clear(); route(); },
   porient(d) { UI.paperOpts.orientation = d.u; route(); },
@@ -3081,5 +3115,3 @@ ACT = function (act, d, el) {
   if (YACT[act]) return YACT[act](d, el);
   return _ACT_y(act, d, el);
 };
-
-/* END 20261231-1208 */
