@@ -465,6 +465,15 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .paper .sec h3{break-after:avoid;page-break-after:avoid}
 .paper .wm i{color:rgba(30,77,66,.09)}
 .paper .sec{margin-top:10px}
+
+/* ---- vocabulary dictation ---- */
+.paper .dtable{width:100%;border-collapse:collapse;margin:4px 0 8px}
+.paper .dtable th{font-size:11px;text-align:left;color:#5c6157;border-bottom:1.5px solid #1e4d42;padding:3px 5px;font-weight:800}
+.paper .dtable td{padding:6px 5px;border-bottom:1px dotted #c9c4b6;font-size:12.5px}
+.paper .dtable td.dn{width:26px;color:#8a3a32;font-weight:800}
+.paper .dtable td.dblank{width:45%}
+.paper .dtable td.ar{direction:rtl;text-align:right}
+.paper .dtable tr{page-break-inside:avoid}
 </style>
 </head>
 <body>
@@ -906,7 +915,7 @@ function ACT(act, d, el) {
         <button class="btn" style="background:#8a3a32;border-color:#8a3a32" data-act="clearall2">امسح</button></div>`);
       break;
     }
-    case 'clearall2': { DB = { v: 1, questions: [], exams: [], specs: {} }; saveDB(true); closeSheet(); route(); toast('اتمسح كله'); break; }
+    case 'clearall2': { DB = { v: 1, questions: [], exams: [], specs: {}, words: [] }; saveDB(true); closeSheet(); route(); toast('اتمسح كله'); break; }
   }
 }
 
@@ -1557,6 +1566,14 @@ routes.more = () => {
     <div class="page-sub">${DB.questions.length} سؤال · ${DB.exams.length} امتحان</div>
   </div>
 
+  <div class="sechead"><h2>تسميع الكلمات</h2></div>
+  <div class="card tight">
+    <div class="rowbtns">
+      <button class="btn sm" data-act="goto" data-to="#words">قايمة الكلمات (${(DB.words || []).length})</button>
+      <button class="btn btn-ghost sm" data-act="goto" data-to="#dict">ورقة تسميع</button>
+    </div>
+  </div>
+
   <div class="sechead"><h2>نسخة احتياطية</h2></div>
   <div class="card tight">
     <div class="rowbtns">
@@ -1599,6 +1616,7 @@ routes.after_more = () => {
         const ids = new Set(DB.questions.map(q => q.id));
         d.questions.forEach(q => { if (!ids.has(q.id)) DB.questions.push(q); });
         if (d.specs) Object.keys(d.specs).forEach(k => { if (!DB.specs[k]) DB.specs[k] = d.specs[k]; });
+        if (Array.isArray(d.words)) { DB.words = (DB.words || []).concat(d.words); }
         if (Array.isArray(d.exams)) DB.exams = DB.exams.concat(d.exams);
         saveDB(true); toast('اتستورد ' + d.questions.length + ' سؤال'); route();
       } catch (e) { toast('الملف مش نسخة صحيحة'); }
@@ -2109,6 +2127,258 @@ function buildExamDocx(paper, mode) {
   const zip = zipStore(files);
   return new Blob([zip], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
+
+
+/* ============================================================
+   تسميع الكلمات — جدول كلمات منفصل + مولّد ورقة تسميع
+   ============================================================ */
+const WLS = 'qbank.v1';   // نفس قاعدة البيانات (DB.words)
+
+if (!DB.words) { DB.words = []; }
+const WUI = { grade: 'm1', dir: 'ar2en', count: 10, q: '', selUnits: new Set(), selLessons: new Set(), paper: null };
+
+/* ---------- شاشة الكلمات ---------- */
+routes.words = () => {
+  const words = DB.words.slice().reverse().filter(w => {
+    if (WUI.grade && w.grade !== WUI.grade) return false;
+    if (WUI.q) {
+      const s = (w.en + ' ' + w.ar + ' ' + (w.unit || '') + ' ' + (w.lesson || '')).toLowerCase();
+      if (!s.includes(WUI.q.toLowerCase())) return false;
+    }
+    return true;
+  });
+  const all = DB.words.filter(w => w.grade === WUI.grade).length;
+  return `
+  <div class="page-head">
+    <div class="page-title">تسميع الكلمات</div>
+    <div class="page-sub">${all} كلمة في ${esc(GAR(WUI.grade))} · ${DB.words.length} في كل الصفوف</div>
+  </div>
+  <div class="frow" style="margin-bottom:9px">
+    <div class="fld"><label>الصف</label>
+      <select id="w-grade">${GRADES.map(g => `<option value="${g.id}" ${WUI.grade === g.id ? 'selected' : ''}>${g.ar}</option>`).join('')}</select>
+    </div>
+    <div class="fld"><label>بحث</label><input id="w-q" value="${esc(WUI.q)}" placeholder="كلمة…"></div>
+  </div>
+  <div class="card tight" style="margin-bottom:10px">
+    <div class="rowbtns">
+      <button class="btn sm" data-act="wadd">ضيف كلمة</button>
+      <button class="btn btn-ghost sm" data-act="wpaste">لصق قايمة كلمات</button>
+      <button class="btn btn-ghost sm" data-act="goto" data-to="#dict">ولّد ورقة تسميع</button>
+    </div>
+  </div>
+  ${words.length ? `<div class="spec" style="display:block">
+    <div class="sh" style="grid-template-columns:1fr 1fr 70px"><div>English</div><div>العربي</div><div>الدرس</div></div>
+    ${words.slice(0, 200).map(w => `<div class="sr" style="grid-template-columns:1fr 1fr 70px">
+      <div class="nm" style="direction:ltr">${esc(w.en)}</div>
+      <div class="nm" style="direction:rtl">${esc(w.ar)}</div>
+      <div class="av" style="text-align:center">${esc(w.lesson || w.unit || '—')}</div>
+    </div>`).join('')}
+  </div>` : '<div class="card tight"><div class="empty">مفيش كلمات في الصف ده</div></div>'}
+  <div class="savenote">الكلمات متخزنة على الجهاز مع باقي البنك، وليها نفس التصنيف (صف/وحدة/درس)</div>`;
+};
+
+routes.after_words = () => {
+  const g = $('#w-grade'); if (g) g.addEventListener('change', () => { WUI.grade = g.value; route(); });
+  const q = $('#w-q'); if (q) q.addEventListener('input', () => { WUI.q = q.value; route(); const n = $('#w-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } });
+};
+
+/* ---------- مولّد التسميع ---------- */
+function dictPool() {
+  return DB.words.filter(w => w.grade === WUI.grade
+    && (!WUI.selUnits.size || WUI.selUnits.has(w.unit))
+    && (!WUI.selLessons.size || WUI.selLessons.has(w.lesson)));
+}
+
+routes.dict = () => {
+  const pool = dictPool();
+  const units = [...new Set(DB.words.filter(w => w.grade === WUI.grade).map(w => w.unit).filter(Boolean))].sort();
+  const lessons = [...new Set(DB.words.filter(w => w.grade === WUI.grade).map(w => w.lesson).filter(Boolean))].sort();
+  [...WUI.selUnits].forEach(u => { if (!units.includes(u)) WUI.selUnits.delete(u); });
+  [...WUI.selLessons].forEach(l => { if (!lessons.includes(l)) WUI.selLessons.delete(l); });
+  const dirs = [['ar2en', 'عربي → إنجليزي'], ['en2ar', 'إنجليزي → عربي'], ['mix', 'مختلط']];
+  return `
+  <div class="page-head">
+    <div class="page-title">ورقة تسميع</div>
+    <div class="page-sub">${pool.length} كلمة في النطاق المختار</div>
+  </div>
+  <div class="fld" style="margin-bottom:10px"><label>الصف</label>
+    <select id="d-grade">${GRADES.map(g => `<option value="${g.id}" ${WUI.grade === g.id ? 'selected' : ''}>${g.ar}</option>`).join('')}</select>
+  </div>
+  ${units.length ? `<div class="sechead"><h2>الوحدات</h2></div>
+  <div class="filters">
+    <button class="chip" data-act="wunit" data-u="" aria-pressed="${!WUI.selUnits.size}">كل المنهج</button>
+    ${units.map(u => `<button class="chip" data-act="wunit" data-u="${esc(u)}" aria-pressed="${WUI.selUnits.has(u)}">${esc(u)}</button>`).join('')}
+  </div>` : ''}
+  ${lessons.length ? `<div class="sechead"><h2>الدروس</h2></div>
+  <div class="filters">
+    <button class="chip" data-act="wlesson" data-u="" aria-pressed="${!WUI.selLessons.size}">كل الدروس</button>
+    ${lessons.map(u => `<button class="chip" data-act="wlesson" data-u="${esc(u)}" aria-pressed="${WUI.selLessons.has(u)}">${esc(u)}</button>`).join('')}
+  </div>` : ''}
+  <div class="sechead"><h2>الاتجاه</h2></div>
+  <div class="filters">
+    ${dirs.map(d => `<button class="chip" data-act="wdir" data-u="${d[0]}" aria-pressed="${WUI.dir === d[0]}">${d[1]}</button>`).join('')}
+  </div>
+  <div class="fld" style="margin:12px 0"><label>عدد الكلمات</label>
+    <input id="d-count" type="number" min="1" max="60" value="${WUI.count}">
+  </div>
+  <button class="btn btn-block bigbtn" data-act="gdict">ولّد ورقة التسميع</button>
+  ${pool.length < WUI.count ? `<div class="warnline">عندك ${pool.length} كلمة بس في النطاق ده — الورقة هتطلع بالمتاح.</div>` : ''}
+  <div class="savenote">الورقة بتطلع بعمودين: الكلمة والفراغ، ومعاها ورقة إجابات</div>`;
+};
+
+routes.after_dict = () => {
+  const g = $('#d-grade'); if (g) g.addEventListener('change', () => { WUI.grade = g.value; WUI.selUnits.clear(); WUI.selLessons.clear(); route(); });
+  const c = $('#d-count'); if (c) c.addEventListener('input', () => { WUI.count = clampInt(c.value, 1, 60); });
+};
+
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function genDict() {
+  const pool = dictPool().slice();
+  if (!pool.length) return null;
+  shuffle(pool);
+  const n = Math.min(WUI.count, pool.length);
+  let picked = pool.slice(0, n);
+  // توازن على الدروس لو «كل المنهج»
+  const parts = { en2ar: [], ar2en: [] };
+  picked.forEach((w, i) => {
+    let d = WUI.dir;
+    if (d === 'mix') d = i % 2 ? 'en2ar' : 'ar2en';
+    parts[d].push(w);
+  });
+  return {
+    id: uid('d_'), grade: WUI.grade, date: todayISO(),
+    dir: WUI.dir, parts: parts, total: picked.length,
+    title: 'Vocabulary Dictation'
+  };
+}
+
+function dictPaperHTML(p, mode) {
+  const isKey = mode === 'key';
+  const rows = [];
+  let n = 0;
+  const part = (arr, title, promptLabel) => {
+    if (!arr.length) return '';
+    const body = arr.map(w => {
+      n++;
+      const prompt = promptLabel === 'ar' ? w.ar : w.en;
+      return `<tr><td class="dn">${n}</td><td class="${promptLabel === 'ar' ? 'ar' : ''}">${esc(prompt)}</td><td class="dblank">${isKey ? esc(promptLabel === 'ar' ? w.en : w.ar) : ''}</td></tr>`;
+    }).join('');
+    return `<div class="sec"><h3>${esc(title)}<span>${arr.length} words</span></h3>
+      <table class="dtable"><thead><tr><th>#</th><th>${promptLabel === 'ar' ? 'الكلمة بالعربي' : 'Word'}</th><th>${promptLabel === 'ar' ? 'Write it in English' : 'اكتب المعنى بالعربي'}</th></tr></thead>
+      <tbody>${body}</tbody></table></div>`;
+  };
+  return `<div class="paper">
+    <div class="wm">${wmTiles()}</div>
+    <div class="ph">
+      <div class="pl">The Infinity Series<br><span style="font-weight:600;color:#5c6157">English</span></div>
+      <div class="pmark"><span class="inf">&#8734;</span><span class="ma">MA</span></div>
+      <div class="pr">محمد عبد الهادي<br>${esc(GAR(p.grade))}</div>
+    </div>
+    <h1 class="pt">${esc(p.title)}${isKey ? ' — Answers' : ''}</h1>
+    <div class="psub">${esc(GAR(p.grade))} · ${esc(fmtDate(p.date))}</div>
+    ${isKey ? '' : `<div class="pmeta">
+      <div><i>Name:</i> ………………………………………</div><div><i>Class:</i> ……………………</div>
+      <div><i>Date:</i> ………………………………………</div><div><i>Total:</i> ${p.total} words</div>
+    </div>`}
+    ${part(p.parts.ar2en, 'Write the English word', 'ar')}
+    ${part(p.parts.en2ar, 'Write the Arabic meaning', 'en')}
+    <div class="pfoot"><span>The Infinity Series · MA</span><span>${esc(GAR(p.grade))}</span></div>
+  </div>`;
+}
+
+routes.dictpaper = () => {
+  const p = WUI.paper;
+  if (!p) return '<div class="empty">مفيش ورقة تسميع — روح للمولّد</div>';
+  return `
+  <div class="page-head noprint"><div class="page-title">ورقة التسميع</div>
+    <div class="page-sub">${esc(GAR(p.grade))} · ${p.total} كلمة</div></div>
+  <div class="rowbtns noprint" style="margin-bottom:10px">
+    <button class="btn sm" data-act="printdict">طباعة / PDF</button>
+    <button class="btn btn-ghost sm" data-act="goto" data-to="#dictkey">ورقة الإجابات</button>
+    <button class="btn btn-ghost sm" data-act="goto" data-to="#dict">المولّد</button>
+  </div>
+  <div class="paperwrap">${dictPaperHTML(p, 'paper')}</div>`;
+};
+
+routes.dictkey = () => {
+  const p = WUI.paper;
+  if (!p) return '<div class="empty">مفيش ورقة</div>';
+  return `
+  <div class="page-head noprint"><div class="page-title">ورقة الإجابات</div>
+    <div class="page-sub">${esc(GAR(p.grade))} · ${p.total} كلمة</div></div>
+  <div class="rowbtns noprint" style="margin-bottom:10px">
+    <button class="btn sm" data-act="printdict">طباعة / PDF</button>
+    <button class="btn btn-ghost sm" data-act="goto" data-to="#dictpaper">ورقة التسميع</button>
+  </div>
+  <div class="paperwrap">${dictPaperHTML(p, 'key')}</div>`;
+};
+
+/* ---------- أفعال الكلمات ---------- */
+const VACT = {
+  wunit(d) { const u = d.u || ''; if (!u) WUI.selUnits.clear(); else if (WUI.selUnits.has(u)) WUI.selUnits.delete(u); else WUI.selUnits.add(u); route(); },
+  wlesson(d) { const u = d.u || ''; if (!u) WUI.selLessons.clear(); else if (WUI.selLessons.has(u)) WUI.selLessons.delete(u); else WUI.selLessons.add(u); route(); },
+  wdir(d) { WUI.dir = d.u; route(); },
+  gdict() {
+    const p = genDict();
+    if (!p) { toast('مفيش كلمات — ضيف كلمات الأول'); return; }
+    WUI.paper = p; go('#dictpaper');
+  },
+  printdict() { window.print(); },
+  wadd() {
+    openSheet(`<div class="sheet-grab"></div><h3>كلمة جديدة</h3>
+      <div class="fld"><label>English</label><input id="wn-en" placeholder="apple"></div>
+      <div class="fld"><label>العربي</label><input id="wn-ar" placeholder="تفاحة"></div>
+      <div class="frow">
+        <div class="fld"><label>الوحدة</label><input id="wn-unit" placeholder="Unit 1"></div>
+        <div class="fld"><label>الدرس</label><input id="wn-lesson" placeholder="Lesson 1"></div>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn btn-ghost" data-close="1">إلغاء</button>
+        <button class="btn" data-act="wsave">حفظ</button>
+      </div>`);
+  },
+  wsave() {
+    const en = $('#wn-en').value.trim(), ar = $('#wn-ar').value.trim();
+    if (!en) { toast('اكتب الكلمة'); return; }
+    DB.words.push({ id: uid('w_'), grade: WUI.grade, unit: $('#wn-unit').value.trim(), lesson: $('#wn-lesson').value.trim(), en, ar, created: new Date().toISOString() });
+    saveDB(true); closeSheet(); route(); toast('اتحفظت');
+  },
+  wpaste() {
+    openSheet(`<div class="sheet-grab"></div><h3>لصق قايمة كلمات</h3>
+      <div class="sheet-hint">سطر لكل كلمة: <b>apple = تفاحة</b> أو <b>apple - تفاحة</b> أو مفصولة بـ Tab.</div>
+      <textarea id="wp-text" class="pastebox" style="min-height:150px" placeholder="apple = تفاحة
+book = كتاب"></textarea>
+      <div class="frow" style="margin-top:8px">
+        <div class="fld"><label>الوحدة</label><input id="wp-unit" placeholder="Unit 1"></div>
+        <div class="fld"><label>الدرس</label><input id="wp-lesson" placeholder="Lesson 1"></div>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn btn-ghost" data-close="1">إلغاء</button>
+        <button class="btn" data-act="wpsave">حفظ الكل</button>
+      </div>`);
+  },
+  wpsave() {
+    const raw = $('#wp-text').value || '';
+    const unit = $('#wp-unit').value.trim(), lesson = $('#wp-lesson').value.trim();
+    const rows = raw.split('\n').map(l => l.trim()).filter(Boolean);
+    let n = 0;
+    rows.forEach(line => {
+      const parts = line.split(/\t|=|–|—|\s+-\s+|\s*:\s*/).map(s => s.trim()).filter(Boolean);
+      if (parts.length < 2) return;
+      DB.words.push({ id: uid('w_'), grade: WUI.grade, unit, lesson, en: parts[0], ar: parts.slice(1).join(' '), created: new Date().toISOString() });
+      n++;
+    });
+    saveDB(true); closeSheet(); route();
+    toast(n ? 'اتحفظوا ' + n + ' كلمة' : 'مفيش سطور مفهومة');
+  }
+};
+
+const _ACT_v = ACT;
+ACT = function (act, d, el) {
+  if (VACT[act]) return VACT[act](d, el);
+  return _ACT_v(act, d, el);
+};
 </script>
 </body>
 </html>
