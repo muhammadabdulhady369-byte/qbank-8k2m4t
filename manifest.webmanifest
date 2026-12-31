@@ -1,0 +1,20 @@
+{
+ "name": "بنك الأسئلة · The Infinity Series",
+ "short_name": "بنك الأسئلة",
+ "description": "بنك أسئلة ومولّد امتحانات — The Infinity Series",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#f6f4ef",
+ "theme_color": "#1e4d42",
+ "dir": "rtl",
+ "lang": "ar",
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}
