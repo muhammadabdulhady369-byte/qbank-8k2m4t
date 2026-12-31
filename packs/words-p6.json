@@ -1,0 +1,326 @@
+{
+ "v": 1,
+ "name": "كلمات تسميع — ستة ابتدائي (وحدات ١ و٢)",
+ "words": [
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "souvenir",
+   "ar": "تذكار"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "ancient",
+   "ar": "قديم"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "monument",
+   "ar": "أثر/نصب تذكاري"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "temple",
+   "ar": "معبد"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "museum",
+   "ar": "متحف"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "pyramid",
+   "ar": "هرم"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "heritage",
+   "ar": "تراث"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "furniture",
+   "ar": "أثاث"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "carpenter",
+   "ar": "نجّار"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "pottery",
+   "ar": "فخار"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "guide",
+   "ar": "مرشد"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "tour",
+   "ar": "جولة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "journey",
+   "ar": "رحلة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "view",
+   "ar": "منظر"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "statue",
+   "ar": "تمثال"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "handicraft",
+   "ar": "صناعة يدوية"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "market",
+   "ar": "سوق"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "tourist",
+   "ar": "سائح"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "region",
+   "ar": "منطقة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 1",
+   "lesson": "",
+   "en": "antique",
+   "ar": "تحفة قديمة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "plant",
+   "ar": "نبات"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "soil",
+   "ar": "تربة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "seed",
+   "ar": "بذرة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "grow",
+   "ar": "ينمو"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "weed",
+   "ar": "حشيش ضار"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "insect",
+   "ar": "حشرة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "weather",
+   "ar": "طقس"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "forecast",
+   "ar": "توقعات الجو"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "temperature",
+   "ar": "درجة الحرارة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "rainy",
+   "ar": "ممطر"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "sunny",
+   "ar": "مشمس"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "wind",
+   "ar": "ريح"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "cloud",
+   "ar": "سحابة"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "river",
+   "ar": "نهر"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "source",
+   "ar": "مصدر"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "dam",
+   "ar": "سد"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "flow",
+   "ar": "يتدفق"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "irrigate",
+   "ar": "يروي"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "waterfall",
+   "ar": "شلال"
+  },
+  {
+   "grade": "p6",
+   "school": "gov",
+   "unit": "Unit 2",
+   "lesson": "",
+   "en": "valley",
+   "ar": "وادي"
+  }
+ ]
+}
