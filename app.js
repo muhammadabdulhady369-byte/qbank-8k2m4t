@@ -2561,7 +2561,7 @@ const SYNC = {
   suppress: false,
   fileName: 'question-bank-backup.json'
 };
-const DEFAULT_CLIENT_ID = '';   // بيتحط من إعدادات المستر (شاشة المزامنة)
+const DEFAULT_CLIENT_ID = '774431902304-upnc2078el3feb1qtblin67ve8oh4624.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 function loadGIS() {
