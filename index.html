@@ -442,7 +442,7 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 /* ---- print: only the paper ---- */
 @media print{
   body{background:#fff;padding:0}
-  .appbar,.tabbar,.toast,.savebar,.noprint,.filters,.paperwrap>.paper~*{display:none!important}
+  .appbar,.tabbar,.toast,.savebar,.noprint,.filters{display:none!important}
   .paperwrap{background:#fff;padding:0;border-radius:0;overflow:visible}
   .paper{border:2px solid #1e4d42;outline:1px solid #a9843c;max-width:none;margin:0;padding:12mm 11mm;
     border-radius:0;font-size:12.4pt}
@@ -484,6 +484,9 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
   .paper.landscape .q .qt,.paper.landscape .q .ch div,.paper.landscape .dtable td{font-size:11pt}
   .paper .cols{grid-template-columns:1fr 1fr}
 }
+
+.pagebreak{break-before:page;page-break-before:always;height:0}
+@media print{.pagebreak{break-before:page;page-break-before:always}}
 </style>
 </head>
 <body>
@@ -631,6 +634,8 @@ const UI = {
   specGrade: 'm1',
   selUnits: new Set(), selLessons: new Set(),
   paperOpts: { orientation: 'portrait', content: 'questions', dictN: 10, dictDir: 'ar2en' },
+  bk: { grade: 'm1', units: new Set(), lessons: new Set(), types: new Set(), withKey: true, title: '' },
+  booklet: null,
   paper: null,           // الورقة المولّدة
   keyOnly: false,
   editId: null
@@ -1522,8 +1527,10 @@ function paperBlocks(paper) {
   });
   blocks.forEach(b => {
     b.items = [];
-    b.sections.forEach(s => s.items.forEach(q => b.items.push({ q: q, marks: s.marks, type: s.type })));
-    b.marks = b.sections.reduce((a, s) => a + s.items.length * s.marks, 0);
+    b.sections.forEach(s => s.items.forEach((q, i) => b.items.push({
+      q: q, marks: s.qmarks ? (s.qmarks[i] || 1) : s.marks, type: s.type
+    })));
+    b.marks = b.items.reduce((a, it) => a + it.marks, 0);
   });
   return blocks;
 }
@@ -1532,7 +1539,7 @@ function paperHTML(paper, mode) {
   const isKey = mode === 'key';
   let n = 0;
   const secs = paperBlocks(paper).map(b => {
-    const qs = b.items.map(it => {
+    const qs = b.items.map((it, idx) => {
       n++;
       const q = it.q;
       if (isKey) {
@@ -1540,7 +1547,7 @@ function paperHTML(paper, mode) {
       }
       const choices = (q.choices && q.choices.length)
         ? `<div class="ch ${q.choices.length > 2 ? '' : 'one'}">${q.choices.map((c, i) => `<div><b>${'abcd'[i]})</b>${esc(c)}</div>`).join('')}</div>`
-        : (LINES_TYPES.includes(it.type) ? Array.from({ length: Math.max(1, Math.min(4, Math.round(it.marks))) }).map(() => '<div class="lines"></div>').join('') : '');
+        : (LINES_TYPES.includes(it.type) ? Array.from({ length: Math.max(1, Math.min(4, Math.round(it.qmarks ? (it.qmarks[idx] || 1) : it.marks))) }).map(() => '<div class="lines"></div>').join('') : '');
       return `<div class="q"><span class="qn">${n}.</span><div class="qbody"><span class="qt ${isArabic(q.text) ? 'ar' : ''}">${esc(q.text)}</span>${choices}</div></div>`;
     }).join('');
     return `<div class="sec"><h3>${esc(b.en)}<span>${b.marks} marks</span></h3>${qs}</div>`;
@@ -1560,7 +1567,7 @@ function paperHTML(paper, mode) {
     </div>
     <h1 class="pt">${esc(paper.title || 'English Exam')}${isKey ? ' — Answer Key' : ''}</h1>
     <div class="psub">${esc(GAR(paper.grade))} · ${esc(fmtDate(paper.date))}</div>
-    ${isKey ? '' : `<div class="pmeta">
+    ${(isKey || paper.booklet) ? '' : `<div class="pmeta">
       <div><i>Name:</i> ………………………………………</div><div><i>Class:</i> ……………………</div>
       <div><i>Date:</i> ………………………………………</div><div><i>Total:</i> ${paper.totalMarks} marks</div>
     </div>`}
@@ -1630,6 +1637,102 @@ const safeName = s => String(s || 'exam').replace(/[\\/:*?"<>|]+/g, '-').slice(0
 /* ============================================================
    5) المزيد: نسخة احتياطية + سجل + إحصاءات
    ============================================================ */
+routes.booklet = () => {
+  const B = UI.bk;
+  const pool = DB.questions.filter(q => q.grade === B.grade);
+  const units = [...new Set(pool.map(q => q.unit).filter(Boolean))].sort();
+  const lessons = [...new Set(pool.map(q => q.lesson).filter(Boolean))].sort();
+  [...B.units].forEach(u => { if (!units.includes(u)) B.units.delete(u); });
+  [...B.lessons].forEach(l => { if (!lessons.includes(l)) B.lessons.delete(l); });
+  const inScope = q => q.grade === B.grade
+    && (!B.units.size || B.units.has(q.unit))
+    && (!B.lessons.size || B.lessons.has(q.lesson));
+  const scope = DB.questions.filter(inScope);
+  const present = TYPES.filter(t => scope.some(q => q.type === t.id));
+  const chosen = B.types.size ? present.filter(t => B.types.has(t.id)) : present;
+  const count = scope.filter(q => chosen.some(t => t.id === q.type)).length;
+  return `
+  <div class="page-head">
+    <div class="page-title">ملزمة من البنك</div>
+    <div class="page-sub">اختار وحدة أو درس، واطلع كل أسئلته في ملف واحد</div>
+  </div>
+  <div class="fld" style="margin-bottom:10px"><label>الصف</label>
+    <select id="b-grade">${GRADES.map(g => `<option value="${g.id}" ${B.grade === g.id ? 'selected' : ''}>${g.ar}</option>`).join('')}</select>
+  </div>
+  ${units.length ? `<div class="sechead"><h2>الوحدات</h2></div>
+  <div class="filters">
+    <button class="chip" data-act="bunit" data-u="" aria-pressed="${!B.units.size}">كل المنهج</button>
+    ${units.map(u => `<button class="chip" data-act="bunit" data-u="${esc(u)}" aria-pressed="${B.units.has(u)}">${esc(u)}</button>`).join('')}
+  </div>` : '<div class="noteline">مفيش أسئلة في الصف ده لسه.</div>'}
+  ${lessons.length ? `<div class="sechead"><h2>الدروس</h2></div>
+  <div class="filters">
+    <button class="chip" data-act="blesson" data-u="" aria-pressed="${!B.lessons.size}">كل الدروس</button>
+    ${lessons.map(u => `<button class="chip" data-act="blesson" data-u="${esc(u)}" aria-pressed="${B.lessons.has(u)}">${esc(u)}</button>`).join('')}
+  </div>` : ''}
+  ${present.length ? `<div class="sechead"><h2>أنواع الأسئلة</h2><span class="c">${B.types.size ? B.types.size + ' مختار' : 'الكل'}</span></div>
+  <div class="filters">
+    <button class="chip" data-act="btype" data-u="" aria-pressed="${!B.types.size}">كل الأنواع</button>
+    ${present.map(t => `<button class="chip" data-act="btype" data-u="${t.id}" aria-pressed="${B.types.has(t.id)}">${t.ar}</button>`).join('')}
+  </div>` : ''}
+  <div class="fld" style="margin:12px 0"><label>عنوان الملزمة (اختياري)</label>
+    <input id="b-title" value="${esc(B.title)}" placeholder="Questions Booklet — Unit 3">
+  </div>
+  <label class="switch" style="margin-bottom:12px"><input type="checkbox" id="b-key" ${B.withKey ? 'checked' : ''}> ضيف مفتاح الإجابة في آخر الملزمة</label>
+  <div class="spectotal"><span>الملزمة</span><span>${count} سؤال</span></div>
+  <button class="btn btn-block bigbtn" data-act="genbooklet" style="margin-top:10px">ولّد الملزمة</button>
+  ${UI.booklet ? '<button class="btn btn-ghost btn-block" data-act="goto" data-to="#bookletpaper" style="margin-top:8px">افتح آخر ملزمة</button>' : ''}
+  <div class="savenote">بتطلع بترتيب الورقة (نفس ترتيب أقسام الامتحان) وبهوية ليلة الامتحان</div>`;
+};
+
+routes.after_booklet = () => {
+  const g = $('#b-grade'); if (g) g.addEventListener('change', () => { UI.bk.grade = g.value; UI.bk.units.clear(); UI.bk.lessons.clear(); UI.bk.types.clear(); route(); });
+  const t = $('#b-title'); if (t) t.addEventListener('input', () => { UI.bk.title = t.value; });
+  const k = $('#b-key'); if (k) k.addEventListener('change', () => { UI.bk.withKey = k.checked; });
+};
+
+function genBooklet() {
+  const B = UI.bk;
+  const inScope = q => q.grade === B.grade
+    && (!B.units.size || B.units.has(q.unit))
+    && (!B.lessons.size || B.lessons.has(q.lesson))
+    && (!B.types.size || B.types.has(q.type));
+  const list = DB.questions.filter(inScope);
+  const sections = [];
+  TYPES.forEach(t => {
+    const items = list.filter(q => q.type === t.id)
+      .sort((a, b) => String(a.unit || '').localeCompare(String(b.unit || '')) || String(a.lesson || '').localeCompare(String(b.lesson || '')));
+    if (!items.length) return;
+    sections.push({ type: t.id, marks: 1, items: items, qmarks: items.map(q => q.marks || 1) });
+  });
+  if (!sections.length) return null;
+  const totalMarks = sections.reduce((a, s) => a + s.qmarks.reduce((x, y) => x + y, 0), 0);
+  const scopeName = [...B.units, ...B.lessons].join(' · ') || 'كل المنهج';
+  return {
+    id: uid('b_'), grade: B.grade,
+    title: B.title.trim() || ('Questions Booklet — ' + GAR(B.grade) + ' — ' + scopeName),
+    date: todayISO(), sections, totalMarks,
+    content: 'questions', orientation: 'portrait', booklet: true, withKey: B.withKey,
+    saved: false, created: new Date().toISOString()
+  };
+}
+
+routes.bookletpaper = () => {
+  const b = UI.booklet;
+  if (!b) return '<div class="empty">مفيش ملزمة — روح للمولّد</div>';
+  return `
+  <div class="page-head noprint"><div class="page-title">الملزمة</div>
+    <div class="page-sub">${esc(b.title)} · ${b.sections.reduce((a, s) => a + s.items.length, 0)} سؤال</div></div>
+  <div class="rowbtns noprint" style="margin-bottom:10px">
+    <button class="btn sm" data-act="printbooklet">طباعة / PDF</button>
+    <button class="btn btn-ghost sm" data-act="wordbooklet">تنزيل Word</button>
+    <button class="btn btn-ghost sm" data-act="goto" data-to="#booklet">المولّد</button>
+  </div>
+  <div class="paperwrap">${paperHTML(b, 'paper')}${b.withKey ? `<div class="pagebreak"></div>${paperHTML(b, 'key')}` : ''}</div>
+  ${b.withKey ? `<div class="noprint noteline" style="margin-top:8px">مفتاح الإجابة جاي في آخر نفس الملف بعد الأسئلة (صفحة لوحده).</div>` : ''}`;
+};
+
+routes.after_bookletpaper = () => { if (UI.booklet) setPageOrient('portrait'); };
+
 routes.more = () => {
   const byGrade = GRADES.map(g => ({ g, n: DB.questions.filter(q => q.grade === g.id).length })).filter(x => x.n);
   const exams = DB.exams.slice().reverse();
@@ -1637,6 +1740,13 @@ routes.more = () => {
   <div class="page-head">
     <div class="page-title">المزيد</div>
     <div class="page-sub">${DB.questions.length} سؤال · ${DB.exams.length} امتحان</div>
+  </div>
+
+  <div class="sechead"><h2>ملزمة من البنك</h2></div>
+  <div class="card tight">
+    <div class="rowbtns">
+      <button class="btn sm" data-act="goto" data-to="#booklet">ولّد ملزمة (وحدة/درس)</button>
+    </div>
   </div>
 
   <div class="sechead"><h2>تسميع الكلمات</h2></div>
@@ -1700,6 +1810,20 @@ routes.after_more = () => {
 
 /* ---------- أفعال إضافية ---------- */
 const ACT3 = {
+  bunit(d) { const u = d.u || ''; if (!u) UI.bk.units.clear(); else if (UI.bk.units.has(u)) UI.bk.units.delete(u); else UI.bk.units.add(u); route(); },
+  blesson(d) { const u = d.u || ''; if (!u) UI.bk.lessons.clear(); else if (UI.bk.lessons.has(u)) UI.bk.lessons.delete(u); else UI.bk.lessons.add(u); route(); },
+  btype(d) { const u = d.u || ''; if (!u) UI.bk.types.clear(); else if (UI.bk.types.has(u)) UI.bk.types.delete(u); else UI.bk.types.add(u); route(); },
+  genbooklet() {
+    const b = genBooklet();
+    if (!b) { toast('مفيش أسئلة في النطاق ده'); return; }
+    UI.booklet = b; go('#bookletpaper');
+  },
+  printbooklet() { window.print(); },
+  wordbooklet() {
+    const b = UI.booklet; if (!b) return;
+    download(buildExamDocx(b, 'paper'), safeName('booklet-' + b.grade + '-' + b.date) + '.docx');
+    toast('اتنزلت الملزمة Word');
+  },
   porient(d) { UI.paperOpts.orientation = d.u; route(); },
   pcontent(d) { UI.paperOpts.content = d.u; route(); },
   gunit(d) {
@@ -2155,7 +2279,7 @@ function bodyXml(paper, mode) {
   out.push(para([{ t: (paper.title || 'English Exam'), bold: true, size: 30, color: '16382F' }], { align: 'center', after: 40, rtl: false }));
   out.push(para([{ t: GAR(paper.grade) + '  ·  ' + (paper.date || todayISO()) + '  ·  ' + (isKey ? 'Answer Key' : 'Total: ' + paper.totalMarks + ' marks'), size: 18, color: '5C6157' }], { align: 'center', after: 120, rtl: true }));
 
-  if (!isKey) {
+  if (!isKey && !paper.booklet) {
     out.push(table([['Name: …………………………………', 'Class: ………………', 'Mark: ………… / ' + paper.totalMarks]], [4200, 2600, 2200], { size: 19 }));
     out.push(para('', { after: 40 }));
   }
@@ -2164,8 +2288,9 @@ function bodyXml(paper, mode) {
   paperBlocks(paper).forEach(b => {
     out.push(para([{ t: (b.en || '') + '   (' + b.marks + ' marks)', bold: true, size: 24, color: '16382F' }],
       { shade: 'EEF3EF', after: 60, before: 140 }));
-    b.items.forEach(it => {
+    b.items.forEach((it, idx) => {
       const q = it.q;
+      it._i = idx;
       n++;
       if (isKey) {
         out.push(para([{ t: n + '. ', bold: true, size: 21 }, { t: String(q.answer || '—'), size: 21 }],
@@ -2182,13 +2307,28 @@ function bodyXml(paper, mode) {
           }
           out.push(table(cells, [4600, 4600], { borders: false, size: 20 }));
         } else if (LINES_TYPES.includes(it.type)) {
-          const lines = Math.max(1, Math.min(4, Math.round(it.marks)));
+          const lines = Math.max(1, Math.min(4, Math.round(it.qmarks ? (it.qmarks[it._i] || 1) : it.marks)));
           for (let i = 0; i < lines; i++) out.push(para('……………………………………………………………………………………………………………', { size: 20, color: '9AA093', after: 60 }));
         }
         out.push(para('', { after: 20 }));
       }
     });
   });
+
+  // مفتاح الإجابة في آخر الملزمة
+  if (paper.withKey && !isKey) {
+    out.push(pageBreak());
+    out.push(para([{ t: 'Answer Key', bold: true, size: 30, color: '16382F' }], { align: 'center', after: 80 }));
+    let kn = 0;
+    paperBlocks(paper).forEach(b => {
+      const t = T(b.sections[0].type);
+      out.push(para([{ t: (b.en || t.ar), bold: true, size: 22, color: '16382F' }], { shade: 'EEF3EF', after: 50, before: 110 }));
+      b.items.forEach(it => {
+        kn++;
+        out.push(para([{ t: kn + '. ', bold: true, size: 20 }, { t: String(it.q.answer || '—'), size: 20 }], { rtl: isArabic(it.q.answer), after: 40 }));
+      });
+    });
+  }
 
   // بلوك التسميع
   if (paper.dict) {
