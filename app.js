@@ -164,6 +164,8 @@ function saveDB(now) {
   .paper.sample:not(.port) .frame{height:166mm}
   .paper.sample:not(.port) .frame.left{display:flex;flex-direction:column;justify-content:space-between}
   .paper.sample:not(.port) .frame.right{display:flex;flex-direction:column;justify-content:space-between}
+  .paper.sample:not(.port) .frame.right .qstream{display:flex;flex-direction:column;justify-content:space-between;flex:1}
+  .paper.sample:not(.port) .frame.left .qstream{display:flex;flex-direction:column;justify-content:space-between;flex:1}
   .paper.sample.port{width:194mm;max-width:194mm}
   .paper.sample.port .frames{grid-template-columns:1fr;gap:3mm}
   .paper.sample.port .mast{grid-template-columns:40mm 1fr 32mm}
@@ -1589,6 +1591,12 @@ ACT2.packimport = async d => {
     (pack.questions || []).forEach(q => {
       if (!q.text) return;
       if (String(q.type || '').indexOf('mcq') === 0 && (q.choices || []).length < 4) return;
+      if (q.type === 'dialogue') {
+        const dt = String(q.text || '');
+        const blanks = (dt.match(/\(\s*\d+\s*\)/g) || []).length;
+        const turns = (dt.match(/[A-Z][a-z]+\s*:/g) || []).length;
+        if (blanks < 2 || turns < 3) return;
+      }
       const k = _normQ(q.text) + '|' + q.grade;
       const ex = byKey.get(k);
       if (ex) {
