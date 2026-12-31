@@ -492,6 +492,34 @@ function ACT(act, d, el) {
       toast(gone ? ('اتمسح ' + gone + ' سؤال تجربة') : 'مفيش أسئلة تجربة');
       break;
     }
+    case 'delgrade': {
+      const list = GRADES.map(g => ({ g, n: DB.questions.filter(q => q.grade === g.id).length })).filter(x => x.n);
+      openSheet(`<div class="sheet-grab"></div><h3>امسح أسئلة صف</h3>
+        <div class="sheet-hint">اختار الصف اللي عايز تمسح أسئلته. الأسئلة بتتشال من الجهاز خلاص — لو محتاجها اعمل نسخة احتياطية الأول.</div>
+        <div class="rowbtns" style="margin-top:8px">
+          ${list.length ? list.map(x => `<button class="btn btn-ghost sm" data-act="delgrade2" data-g="${x.g.id}">${esc(x.g.ar)} · ${x.n} سؤال</button>`).join('') : '<div class="empty">مفيش أسئلة</div>'}
+        </div>
+        <div class="sheet-actions"><button class="btn btn-ghost" data-close="1">إلغاء</button></div>`);
+      break;
+    }
+    case 'delgrade2': {
+      const gid = d && d.g; if (!gid) break;
+      const n = DB.questions.filter(q => q.grade === gid).length;
+      openSheet(`<div class="sheet-grab"></div><h3>امسح أسئلة ${esc(GAR(gid))}؟</h3>
+        <div class="sheet-hint">هيتشال ${n} سؤال من البنك. باقي الصفوف مش هتتأثر.</div>
+        <div class="sheet-actions"><button class="btn btn-ghost" data-close="1">إلغاء</button>
+        <button class="btn" style="background:#8a3a32;border-color:#8a3a32" data-act="delgrade3" data-g="${gid}">امسح ${n} سؤال</button></div>`);
+      break;
+    }
+    case 'delgrade3': {
+      const gid = d && d.g; if (!gid) break;
+      const before = DB.questions.length;
+      DB.questions = DB.questions.filter(q => q.grade !== gid);
+      const gone = before - DB.questions.length;
+      saveDB(true); closeSheet(); route();
+      toast(gone ? ('اتمسح ' + gone + ' سؤال ' + GAR(gid)) : 'مفيش أسئلة للصف ده');
+      break;
+    }
     case 'clearall': {
       openSheet(`<div class="sheet-grab"></div><h3>مسح كل البيانات؟</h3>
         <div class="sheet-hint">ده بيمسح ${DB.questions.length} سؤال و${DB.exams.length} امتحان من الجهاز. لو محتاج تحتفظ بيهم، اعمل نسخة احتياطية الأول من «المزيد».</div>
@@ -1727,6 +1755,7 @@ routes.more = () => {
   <div class="rowbtns">
     ${(() => { const ids = demoTextSet(); const n = DB.questions.filter(q => ids.has(_normQ(q.text))).length;
       return n ? `<button class="btn btn-ghost sm" data-act="cleardemo">امسح ${n} سؤال تجربة (مش من ملفاتك)</button>` : ''; })()}
+    <button class="btn btn-ghost sm" data-act="delgrade">امسح أسئلة صف</button>
     <button class="btn btn-ghost sm" data-act="clearall">مسح كل البيانات</button>
   </div>
   <div class="savenote">Question Bank · The Infinity Series — نسخة 1</div>`;
