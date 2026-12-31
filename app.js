@@ -166,7 +166,7 @@ function saveDB(now) {
   .paper.sample.port{width:194mm;max-width:194mm}
   .paper.sample.port .frames{grid-template-columns:1fr;gap:3mm}
   .paper.sample.port .mast{grid-template-columns:40mm 1fr 32mm}
-};
+`;
     document.head.appendChild(st);
   } catch (e) {}
 })();
