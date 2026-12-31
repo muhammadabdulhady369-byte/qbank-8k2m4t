@@ -168,7 +168,7 @@ function saveDB(now) {
   .paper.sample:not(.port) .frame.right .qstream{display:flex;flex-direction:column;justify-content:space-between;flex:1}
   .paper.sample:not(.port) .frame.left .qstream{display:flex;flex-direction:column;justify-content:space-between;flex:1}
   .paper.sample.port{width:194mm;max-width:194mm}
-  .paper.sample.port .frames{grid-template-columns:1fr;gap:3mm}
+  .paper.sample.port .frames{grid-template-columns:1fr;gap:3mm;zoom:.78}
   .paper.sample.port .mast{grid-template-columns:40mm 1fr 32mm}
 `;
     document.head.appendChild(st);
