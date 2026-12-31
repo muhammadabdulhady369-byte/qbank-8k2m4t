@@ -1621,6 +1621,9 @@ ACT2.packimport = async d => {
       if (!q.text) return;
       if (String(q.type || '').indexOf('mcq') === 0 && (q.choices || []).length < 4) return;
       q = Object.assign({}, q, { text: String(q.text || '').replace(/\s*[\(\[]+\s*$/g, '').trim() });
+      if (q.text.indexOf('?') >= 0) q.text = q.text.slice(0, q.text.indexOf('?') + 1).trim();
+      q.text = q.text.replace(/\s*(Model\s*\d+.*|Lesson\s*\d+\s*\(?\d*\)?|gq\b.*)$/i, '').trim();
+      if (/Model\s*\d+|\bgq\b/i.test(q.text)) return;
       if (!q.text) return;
       if (q.type === 'story' && q.text.indexOf('?') < 0) return;
       if (q.type === 'dialogue') {
