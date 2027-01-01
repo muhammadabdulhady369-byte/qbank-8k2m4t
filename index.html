@@ -560,13 +560,26 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .paper.sample .dlg{margin:11px 0}
 .paper.sample .qq.blk{align-items:flex-start}
 .paper.sample .signbox{margin-top:6px;margin-bottom:4px}
+
+/* ---- المعاينة الجديدة: صفحات A4 حقيقية مصغّرة على الشاشة ---- */
+.paperwrap{overflow:auto}
+.pe-doc{--pe-zoom:1}
+@media print{
+  html,body{margin:0!important;padding:0!important;background:#fff!important}
+  .appbar,.tabbar,.toast,.savebar,.noprint,.filters,.page-head,.rowbtns,.savenote,.warnline,.noteline,.noteline2{display:none!important}
+  .view{max-width:none!important;margin:0!important;padding:0!important;width:auto!important}
+  .paperwrap{background:#fff!important;padding:0!important;margin:0!important;border-radius:0!important;overflow:visible!important}
+  .pe-doc{display:block!important}
+  .pe-slot{width:auto!important;height:auto!important;overflow:visible!important;display:block!important}
+  .pe-slot>div{transform:none!important;width:auto!important;height:auto!important}
+}
 </style>
 </head>
 <script>
 /* PWA: نسجّل الـ service worker ونحدّثه، ونمسح الكاش القديم بس */
 try { if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { try { r.update(); } catch (e) {} }).catch(function () {});
-  if (window.caches && caches.keys) { caches.keys().then(function (ks) { ks.forEach(function (k) { if (k !== 'qbank-v5') { caches.delete(k); } }); }).catch(function () {}); }
+  if (window.caches && caches.keys) { caches.keys().then(function (ks) { ks.forEach(function (k) { if (k !== 'qbank-v9') { caches.delete(k); } }); }).catch(function () {}); }
 } } catch (e) {}
 </script>
 <body>
@@ -615,6 +628,7 @@ try { if ('serviceWorker' in navigator) {
 </div>
 
 <script src="https://unpkg.com/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
-<script src="app.js?v=20261231b"></script>
+<script src="print-engine.js?v=20270101a"></script>
+<script src="app.js?v=20270101a"></script>
 </body>
 </html>

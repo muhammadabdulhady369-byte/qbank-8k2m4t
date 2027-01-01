@@ -1,5 +1,5 @@
-const CACHE = 'qbank-v8';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-180.png', './icon-512.png', './app.js'];
+const CACHE = 'qbank-v9';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-180.png', './icon-512.png', './print-engine.js', './vendor/html2canvas.min.js', './vendor/jspdf.umd.min.js', './app.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting()));
 });

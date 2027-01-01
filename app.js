@@ -858,29 +858,15 @@ function makeParsed(o) {
 /* أفعال شاشة اللصق */
 function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
 async function paperPdf() {
-  const p = UI.paper; if (!p) return;
+  const el = document.querySelector('.pe-doc');
+  if (!el || !el.querySelector('.pe-page')) { toast('الورقة لسه بتتجهز — جرّب تاني بعد لحظة'); return; }
+  const p = UI.paper;
+  const isKey = (location.hash || '').indexOf('#key') >= 0;
+  const name = safeName((p && (isKey ? 'key-' : 'exam-') + (p.title || 'exam') + ' - ' + GAR(p.grade)) || 'exam') + '.pdf';
   toast('بيجهّز الـPDF…');
   try {
-    if (!window.html2canvas) await loadScript('https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js');
-    if (!window.jspdf) await loadScript('https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js');
-    const land = p.orientation === 'landscape';
-    const W = land ? 1123 : 794;
-    const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;left:-99999px;top:0;width:' + W + 'px;background:#fff;z-index:-1';
-    const clone = document.querySelector('.paper').cloneNode(true);
-    clone.style.width = W + 'px'; clone.style.maxWidth = W + 'px';
-    host.appendChild(clone); document.body.appendChild(host);
-    await new Promise(r => setTimeout(r, 500));
-    const canvas = await html2canvas(clone, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-    host.remove();
-    const jsPDF = window.jspdf.jsPDF;
-    const pdf = new jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
-    const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
-    const sc = Math.min(pw / canvas.width, ph / canvas.height);
-    const w = canvas.width * sc, h = canvas.height * sc;
-    pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', (pw - w) / 2, 0, w, h);
-    pdf.save(safeName((p.title || 'exam') + ' - ' + GAR(p.grade)) + '.pdf');
-    toast('اتنزّل الـPDF');
+    await PE.exportPdf(el, name, (i, n) => { if (n > 1) toast('صفحة ' + i + ' من ' + n + '…'); });
+    toast('اتنزّل الـPDF · ' + el.querySelectorAll('.pe-page').length + ' صفحة A4');
   } catch (e) { toast('مش قادر يعمل الـPDF — جرّب تاني'); }
 }
 
@@ -1192,9 +1178,21 @@ function genPaper(grade, title) {
   const inScope = q => q.grade === grade && (!q.school || q.school === school) && qInScope(q);
   spec.forEach(s => {
     const n = +s.n || 0; if (!n) return;
-    const cands = DB.questions.filter(q => inScope(q) && q.type === s.t && !used.has(q.id) && !usedTxt.has(_normQ(q.text)));
+    /* منع تكرار نفس السؤال مرتين في الورقة — سواء في نفس القسم أو بين الأقسام */
+    const seenTxt = new Set(usedTxt);
+    const cands = [];
+    DB.questions.forEach(q => {
+      if (!inScope(q) || q.type !== s.t || used.has(q.id)) return;
+      const k = dupKey(q.text);
+      if (usedTxt.has(_normQ(q.text)) || (k && seenTxt.has('#' + k))) return;
+      if (k) seenTxt.add('#' + k);
+      cands.push(q);
+    });
     const picked = pickBalanced(cands, n);
-    picked.forEach(q => { used.add(q.id); usedTxt.add(_normQ(q.text)); });
+    picked.forEach(q => {
+      used.add(q.id); usedTxt.add(_normQ(q.text));
+      const k = dupKey(q.text); if (k) usedTxt.add('#' + k);
+    });
     if (picked.length < n) { const msg = T(s.t).ar + ': متاح ' + picked.length + ' من ' + n; warns.push(msg); short.push(msg); }
     if (picked.length) sections.push({ type: s.t, marks: +s.m || 1, items: picked });
   });
@@ -1255,51 +1253,7 @@ function paperBlocks(paper) {
   return blocks;
 }
 
-function paperHTML(paper, mode) {
-  if ((paper.layout || 'sample') === 'sample') return paperSampleHTML(paper, mode);
-  const isKey = mode === 'key';
-  let n = 0;
-  const secs = paperBlocks(paper).map(b => {
-    const qs = b.items.map((it, idx) => {
-      n++;
-      const q = it.q;
-      if (isKey) {
-        return `<div class="q"><span class="qn">${n}.</span><div class="qbody"><span class="qt ${isArabic(q.answer) ? 'ar' : ''}">${esc(q.answer || '—')}</span></div></div>`;
-      }
-      const choices = (q.choices && q.choices.length)
-        ? `<div class="ch ${q.choices.length > 2 ? '' : 'one'}">${q.choices.map((c, i) => `<div><b>${'abcd'[i]})</b>${esc(c)}</div>`).join('')}</div>`
-        : (LINES_TYPES.includes(it.type) ? Array.from({ length: Math.max(1, Math.min(4, Math.round(it.qmarks ? (it.qmarks[idx] || 1) : it.marks))) }).map(() => '<div class="lines"></div>').join('') : '');
-      return `<div class="q"><span class="qn">${n}.</span><div class="qbody"><span class="qt ${isArabic(q.text) ? 'ar' : ''}">${esc(q.text)}</span>${choices}</div></div>`;
-    }).join('');
-    return `<div class="sec"><h3>${esc(b.en)}<span>${b.marks} marks</span></h3>${qs}</div>`;
-  }).join('');
-
-  const both = paper.content === 'both' && paper.dict;
-  const dictOnly = paper.content === 'dict';
-  const qBlock = secs;
-  const dBlock = paper.dict ? dictBlockHTML(paper.dict, isKey) : '';
-  const two = both && paper.orientation === 'landscape';
-  const cls = 'paper' + (paper.orientation === 'landscape' ? ' landscape' : '') + (two ? ' two' : '');
-  return `<div class="${cls}">
-    <div class="wm">${wmTiles()}</div>
-    <div class="ph">
-      <div class="pl">The Infinity Series<br><span style="font-weight:600;color:#5c6157">English</span></div>
-      <div class="pmark"><span class="inf">&#8734;</span><span class="ma">MA</span></div>
-      <div class="pr">محمد عبد الهادي<br>${esc(GAR(paper.grade))}</div>
-    </div>
-    <h1 class="pt">${esc(paper.title || 'English Exam')}${isKey ? ' — Answer Key' : ''}</h1>
-    <div class="psub">${esc(GAR(paper.grade))}${paper.school && paper.school !== 'gov' ? ' · ' + esc(SAR(paper.school)) : ''} · ${esc(fmtDate(paper.date))}</div>
-    ${(isKey || paper.booklet) ? '' : `<div class="pmeta">
-      <div><i>Name:</i> ………………………………………</div><div><i>Class:</i> ……………………</div>
-      <div><i>Date:</i> ………………………………………</div><div><i>Total:</i> ${paper.totalMarks} marks</div>
-    </div>`}
-    ${two ? `<div class="cols"><div class="col">${dBlock}</div><div class="col">${qBlock}</div></div>`
-      : (both ? (qBlock + '<div class="pagebreak"></div>' + dBlock) : (dictOnly ? dBlock : qBlock))}
-    <div class="pfoot"><span>The Infinity Series · MA</span><span>${esc(GAR(paper.grade))}</span></div>
-  </div>`;
-}
-
-/* ---------- ورقة بنموذج المستر: إطارين (تسميع شمال / أسئلة يمين) ---------- */
+/* ---------- ورقة بنموذج المستر: بلوكات بتتقاس وتتوزّع على صفحات A4 ---------- */
 const GRADE_EN = { p1: 'Primary one', p2: 'Primary two', p3: 'Primary three', p4: 'Primary four', p5: 'Primary five', p6: 'Primary six',
   m1: 'Prep one', m2: 'Prep two', m3: 'Prep three', s1: 'Sec one', s2: 'Sec two', s3: 'Sec three' };
 const GEN = id => GRADE_EN[id] || id;
@@ -1319,109 +1273,194 @@ function vocabPairs(dict) {
   return rows;
 }
 
-function paperSampleHTML(paper, mode) {
-  const isKey = mode === 'key';
-  const rows = vocabPairs(paper.dict);
-  const vocab = rows.map(r => `<tr>
-      <td class="ve">${r.en ? esc(r.en.en) : ''}</td>
-      <td class="vd">${isKey && r.en ? `<span class="ans">${esc(r.en.ar)}</span>` : '<span class="dots"></span>'}</td>
-      <td class="vd">${isKey && r.ar ? `<span class="ans">${esc(r.ar.en)}</span>` : '<span class="dots"></span>'}</td>
-      <td class="va">${r.ar ? esc(r.ar.ar) : ''}</td>
-    </tr>`).join('');
+/* مفتاح منع التكرار: نفس السؤال ولو اختلفت النقطة أو المسافات */
+const dupKey = t => String(t == null ? '' : t).toLowerCase()
+  .replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-  let bandNo = 2;
-  const secs = paperBlocks(paper).map(b => {
-    let n = 0;
+const PE_DOCS = new Map();
+let PE_SEQ = 0;
+
+function peRowCells(r, isKey) {
+  return '<td class="ve">' + (r.en ? esc(r.en.en) : '') + '</td>' +
+    '<td class="vd">' + (isKey && r.en ? '<span class="ans">' + esc(r.en.ar) + '</span>' : '<span class="dots"></span>') + '</td>' +
+    '<td class="vd">' + (isKey && r.ar ? '<span class="ans">' + esc(r.ar.en) + '</span>' : '<span class="dots"></span>') + '</td>' +
+    '<td class="va">' + (r.ar ? esc(r.ar.ar) : '') + '</td>';
+}
+
+const PE_INSTR = [/^choose\s+the\s+correct\s+answer[^:]{0,40}:\s*/i, /^complete\s+the\s+text[^:]{0,80}:\s*/i,
+  /^read\s+the\s+passage[^:]{0,40}:\s*/i, /^read\s+and\s+answer[^:]{0,40}:\s*/i,
+  /^answer\s+the\s+following\s+questions[^:]{0,20}:\s*/i, /^rewrite[^:]{0,80}:\s*/i,
+  /^complete\s+the\s+dialogue[^:]{0,40}:\s*/i, /^choose\s*:\s*/i];
+
+function peQuestionHTML(it, n, isKey) {
+  const q = it.q;
+  let cleanQ = String(q.text || '').trim();
+  for (const re of PE_INSTR) { const m = cleanQ.match(re); if (m) { cleanQ = cleanQ.slice(m[0].length).trim(); break; } }
+  cleanQ = cleanQ.replace(/^\d{1,3}[.)]\s+/, '');
+  const num = '<span class="pe-n">' + n + '-</span>';
+
+  if (!isKey) {
+    const passM = cleanQ.match(/^([\s\S]*?)(?<![\w(])1[.)]\s+([\s\S]+)$/);
+    if (passM && /(?<![\w(])2[.)]\s/.test(cleanQ) && (it.type === 'passage' || /passage|read and answer|read the following/i.test(cleanQ) || /(?<![\w(])3[.)]\s/.test(cleanQ))) {
+      const passage = passM[1].trim();
+      const rest = cleanQ.slice(passage.length);
+      const parts = rest.split(/(?<![\w(])(?=\d{1,2}[.)]\s)/).filter(x => x.trim());
+      const inner = '<div class="pe-pbox">' + esc(passage) + '</div>' + parts.map((pt, i) =>
+        '<div class="pe-sub"><span class="n">' + (i + 1) + '-</span><div class="qb"><span class="t">' +
+        esc(pt.replace(/^\d{1,2}[.)]\s*/, '')) + '</span><div class="pe-ln"></div></div></div>').join('');
+      return '<div class="pe-q">' + num + '<div class="pe-qb">' + inner + '</div></div>';
+    }
+    if (it.type === 'dialogue' || /^[A-Z][a-z]+:/.test(cleanQ)) {
+      const dlines = cleanQ.split(/\s*(?=[A-Z][a-z]+:)/).filter(x => x.trim());
+      if (dlines.length >= 3) {
+        const inner = dlines.map(l => '<div class="pe-dlg"><span class="t">' + esc(l.trim()) + '</span></div>').join('');
+        return '<div class="pe-q">' + num + '<div class="pe-qb">' + inner + '</div></div>';
+      }
+    }
+  }
+
+  const longOpt = (q.choices || []).some(c => String(c || '').length > 7);
+  const choices = (q.choices && q.choices.length)
+    ? '<div class="pe-opts' + (q.choices.length > 2 ? '' : ' one') + (longOpt ? ' wrap' : '') + '">' +
+      q.choices.map((c, i) => '<span><b>' + 'abcdef'[i] + '.</b> ' + esc(c) + '</span>').join('') + '</div>'
+    : (LINES_TYPES.includes(it.type)
+      ? Array.from({ length: Math.max(1, Math.min(3, Math.round(it.marks))) }).map(() => '<div class="pe-ln"></div>').join('')
+      : '<div class="pe-ln"></div>');
+
+  const body = isKey
+    ? '<span class="t ans ' + (isArabic(q.answer) ? 'ar' : '') + '">' + esc(q.answer || '—') + '</span>'
+    : '<span class="t ' + (isArabic(cleanQ) ? 'ar' : '') + '">' + esc(cleanQ) + '</span>' + choices;
+  return '<div class="pe-q">' + num + '<div class="pe-qb">' + body + '</div></div>';
+}
+
+function peFoot(paper) {
+  return '<span class="fl">The Infinity Series · MA</span>' +
+    '<span class="fc">Mr. Muhammad Abdulhady · ' + esc((DB.settings && DB.settings.phone) || '01275273058') + '</span>' +
+    '<span class="fr">English · ' + esc(GEN(paper.grade)) + ' · {pn}</span>';
+}
+
+function sampleDocModel(paper, mode) {
+  const isKey = mode === 'key';
+  const orient = paper.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const rows = vocabPairs(paper.dict);
+  const wantDict = paper.content !== 'questions';
+  const left = [];
+  if (wantDict && rows.length) {
+    left.push({ k: 'band', html: '<div class="pe-band">1- Check your vocab</div>', keepNext: true, label: '1- Check your vocab' });
+    rows.forEach(r => left.push({ k: 'row', cells: peRowCells(r, isKey) }));
+  } else if (wantDict) {
+    left.push({ k: 'note', html: '<div class="pe-note">مفيش كلمات تسميع محفوظة للنطاق ده</div>' });
+  }
+  if (wantDict) {
+    left.push({ k: 'sign', html: '<div class="pe-sign">اسم الطالب: ..................................................<br>توقيع ولى الامر: ..................................................</div>' });
+  }
+
+  /* الأسئلة: ممنوع أي سؤال يتكرر في نفس الورقة */
+  const seen = new Set();
+  const right = [];
+  let bandNo = (wantDict && rows.length) ? 2 : 1;
+  let marks = 0;
+  const wantQ = paper.content !== 'dict';
+  if (wantQ) paperBlocks(paper).forEach(b => {
     const maxCh = Math.max(0, ...b.items.map(it => (it.q.choices || []).length));
     let title = b.en;
     if (b.kind === 'mcq' && maxCh >= 5) title = 'Choose the TWO (2) correct answers from the FIVE (5) options:';
     else if (b.kind === 'mcq') title = 'Choose the correct answer from a, b, c or d:';
-    const qs = b.items.map(it => {
-      n++;
-      const q = it.q;
-      const longOpt = (q.choices || []).some(c => String(c || '').length > 7);
-      const choices = (q.choices && q.choices.length)
-        ? `<div class="opts${longOpt ? ' wrap' : ''}">${q.choices.map((c, i) => `<span><b>${'abcdef'[i]}.</b> ${esc(c)}</span>`).join('')}</div>`
-        : (LINES_TYPES.includes(it.type)
-          ? Array.from({ length: Math.max(1, Math.min(3, Math.round(it.marks))) }).map(() => '<div class="ln"></div>').join('')
-          : '<div class="ln"></div>');
-      let cleanQ = String(q.text || '').trim();
-      const INSTR = [/^choose\s+the\s+correct\s+answer[^:]{0,40}:\s*/i, /^complete\s+the\s+text[^:]{0,80}:\s*/i,
-        /^read\s+the\s+passage[^:]{0,40}:\s*/i, /^read\s+and\s+answer[^:]{0,40}:\s*/i,
-        /^answer\s+the\s+following\s+questions[^:]{0,20}:\s*/i, /^rewrite[^:]{0,80}:\s*/i,
-        /^complete\s+the\s+dialogue[^:]{0,40}:\s*/i, /^choose\s*:\s*/i];
-      for (const re of INSTR) { const m = cleanQ.match(re); if (m) { cleanQ = cleanQ.slice(m[0].length).trim(); break; } }
-      cleanQ = cleanQ.replace(/^\d{1,3}[.)]\s+/, '');
-      if (!isKey) {
-        const passM = cleanQ.match(/^([\s\S]*?)(?<![\w(])1[.)]\s+([\s\S]+)$/);
-        if (passM && /(?<![\w(])2[.)]\s/.test(cleanQ) && (it.type === 'passage' || /passage|read and answer|read the following/i.test(cleanQ) || /(?<![\w(])3[.)]\s/.test(cleanQ))) {
-          const passage = passM[1].trim();
-          const rest = cleanQ.slice(passage.length);
-          const parts = rest.split(/(?<![\w(])(?=\d{1,2}[.)]\s)/).filter(x => x.trim());
-          const inner = `<div class="pbox">${esc(passage)}</div>` + parts.map((pt, i) =>
-            `<div class="sub"><span class="n">${i + 1}-</span><div class="qb"><span class="t">${esc(pt.replace(/^\d{1,2}[.)]\s*/, ''))}</span><div class="ln"></div></div></div>`).join('');
-          return `<div class="qq blk"><span class="n">${n}-</span><div class="qb">${inner}</div></div>`;
-        }
-        if (it.type === 'dialogue' || /^[A-Z][a-z]+:/.test(cleanQ)) {
-          const dlines = cleanQ.split(/\s*(?=[A-Z][a-z]+:)/).filter(x => x.trim());
-          if (dlines.length >= 3) {
-            const inner = dlines.map(l => `<div class="dlg"><span class="t">${esc(l.trim())}</span></div>`).join('');
-            return `<div class="qq blk"><span class="n">${n}-</span><div class="qb">${inner}</div></div>`;
-          }
-        }
-      }
-      const body = isKey ? `<span class="t ans ${isArabic(q.answer) ? 'ar' : ''}">${esc(q.answer || '—')}</span>` : `<span class="t">${esc(cleanQ)}</span>${choices}`;
-      return `<div class="qq"><span class="n">${n}-</span><div class="qb">${body}</div></div>`;
-    }).join('');
-    const ttl = `<div class="sband">${bandNo++}- ${esc(title)}</div>`;
-    return ttl + qs;
-  }).join('');
+    const items = [];
+    b.items.forEach(it => {
+      const k = dupKey(it.q.text);
+      if (k && seen.has(k)) return;
+      if (k) seen.add(k);
+      items.push(it);
+    });
+    if (!items.length) return;
+    const lbl = bandNo + '- ' + esc(title);
+    right.push({
+      k: 'band', keepNext: true, label: lbl,
+      html: '<div class="pe-band' + (right.length ? ' pe-band-sep' : '') + '">' + lbl + '</div>'
+    });
+    bandNo++;
+    items.forEach((it, i) => {
+      marks += (+it.marks || 1);
+      right.push({ k: 'q', band: lbl, html: peQuestionHTML(it, i + 1, isKey) });
+    });
+  });
+  if (!right.length && paper.content !== 'dict') right.push({ k: 'note', html: '<div class="pe-note">مفيش أسئلة في النطاق المختار</div>' });
 
   const unitLine = paper.unitLine || '';
-  const totalItems = (paper.sections || []).reduce((a, x) => a + x.items.length, 0);
-  const sparse = totalItems > 0 && totalItems <= 12 ? ' sparse' : '';
-  const portCls = (paper.orientation === 'portrait') ? ' port' : '';
-  return `<div class="paper sample landscape${sparse}${portCls}">
-    <div class="mast">
-      <div class="mast-l">
-        <span class="mono">MA</span>
-        <span class="mbrand"><b>The Infinity Series</b><i>Mr. Mohamed Abdulhady</i></span>
-      </div>
-      <div class="mast-c">
-        <b>${esc(paper.title || 'English Exam')}</b>
-        <i>${esc(GEN(paper.grade))}${paper.school && paper.school !== 'gov' ? ' · ' + esc(SAR(paper.school)) : ''} · ${esc(enDate(paper.date))}</i>
-      </div>
-      <div class="mast-r">
-        <span class="chip">${esc(unitLine || 'First Term')}</span>
-        <span class="chip">${paper.totalMarks} marks</span>
-      </div>
-    </div>
-    <div class="frames">
-      <div class="frame left">
-        <div class="sband">1- Check your vocab</div>
-        ${vocab ? `<table class="vtab"><tbody>${vocab}</tbody></table>` : '<div class="dictnote">مفيش كلمات تسميع محفوظة للنطاق ده</div>'}
-        <div class="signbox">
-          <div>اسم الطالب: ......................................................</div>
-          <div>توقيع ولى الامر: ......................................................</div>
-        </div>
-        <div class="spill"></div>
-      </div>
-      <div class="frame right">
-        <div class="qstream">${secs}</div>
-      </div>
-    </div>
-    <div class="foot">
-      <span class="fl">The Infinity Series · MA</span>
-      <span class="fc">Mr. Muhammad Abdulhady · ${esc((DB.settings && DB.settings.phone) || '01275273058')}</span>
-      <span class="fr">English · ${esc(GEN(paper.grade))}</span>
-    </div>
-  </div>`;
+  const head = '<div class="pe-mast-l"><span class="pe-mono">MA</span>' +
+    '<span class="pe-mb"><b>The Infinity Series</b><i>Mr. Mohamed Abdulhady</i></span></div>' +
+    '<div class="pe-mast-c"><b>' + esc(paper.title || 'English Exam') + (isKey ? ' — Answer Key' : '') + '</b>' +
+    '<i>' + esc(GEN(paper.grade)) + (paper.school && paper.school !== 'gov' ? ' · ' + esc(SAR(paper.school)) : '') + ' · ' + esc(enDate(paper.date)) + '</i></div>' +
+    '<div class="pe-mast-r"><span class="pe-chip">' + esc(unitLine || 'First Term') + '</span><span class="pe-chip">' + marks + ' marks</span></div>';
+
+  return { orient: orient, headH: 13, head: head, foot: peFoot(paper), left: left, right: right };
 }
+
+function classicDocModel(paper, mode) {
+  const isKey = mode === 'key';
+  const orient = paper.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const head = '<div class="pe-h2top"><div class="pe-h2l">The Infinity Series<span>English</span></div>' +
+    '<div class="pe-h2mark"><span class="inf">&#8734;</span><span class="ma">MA</span></div>' +
+    '<div class="pe-h2r">محمد عبد الهادي<br>' + esc(GAR(paper.grade)) + '</div></div>' +
+    '<div class="pe-h2t">' + esc(paper.title || 'English Exam') + (isKey ? ' — Answer Key' : '') + '</div>' +
+    '<div class="pe-h2s">' + esc(GAR(paper.grade)) + (paper.school && paper.school !== 'gov' ? ' · ' + esc(SAR(paper.school)) : '') + ' · ' + esc(fmtDate(paper.date)) + '</div>' +
+    (isKey || paper.booklet ? '' : '<div class="pe-h2meta"><div><i>Name:</i> ………………………………………</div><div><i>Class:</i> ……………………</div>' +
+      '<div><i>Date:</i> ………………………………………</div><div><i>Total:</i> ' + paper.totalMarks + ' marks</div></div>');
+
+  const right = [];
+  const seen = new Set();
+  let bandNo = 1, marks = 0;
+  paperBlocks(paper).forEach(b => {
+    const items = b.items.filter(it => { const k = dupKey(it.q.text); if (k && seen.has(k)) return false; if (k) seen.add(k); return true; });
+    if (!items.length) return;
+    right.push({
+      k: 'band', keepNext: true,
+      html: '<div class="pe-band' + (right.length ? ' pe-band-sep' : '') + '">' + bandNo + '- ' + esc(b.en) + '</div>'
+    });
+    bandNo++;
+    items.forEach((it, i) => { marks += (+it.marks || 1); right.push({ k: 'q', html: peQuestionHTML(it, i + 1, isKey) }); });
+  });
+
+  const rows = vocabPairs(paper.dict);
+  if (rows.length && paper.content !== 'questions') {
+    right.push({ k: 'band', keepNext: true, html: '<div class="pe-band pe-band-sep">' + bandNo + '- Vocabulary</div>' });
+    rows.forEach(r => right.push({ k: 'row', cells: peRowCells(r, isKey) }));
+  }
+  if (!right.length) right.push({ k: 'note', html: '<div class="pe-note">مفيش أسئلة في النطاق المختار</div>' });
+
+  return { orient: orient, headH: 27, head: head, foot: peFoot(paper), left: [], right: right };
+}
+
+/* ---------- تركيب الورقة: بلوكات مقاسة → صفحات A4 ---------- */
+function paperHTML(paper, mode) {
+  const id = 'ped' + (++PE_SEQ);
+  PE_DOCS.set(id, { paper: paper, mode: mode });
+  return '<div class="pe-doc" id="' + id + '" data-pe="' + id + '"></div>';
+}
+
+function peMountAll() {
+  if (!window.PE) return;
+  let n = 0;
+  $$('.pe-doc[data-pe]').forEach(el => {
+    const rec = PE_DOCS.get(el.getAttribute('data-pe'));
+    if (!rec) return;
+    const doc = ((rec.paper.layout || 'sample') === 'sample')
+      ? sampleDocModel(rec.paper, rec.mode)
+      : classicDocModel(rec.paper, rec.mode);
+    PE.render(el, doc);
+    n++;
+  });
+  return n;
+}
+
+function peFitAll() { if (window.PE) PE.fitAll(); }
 
 function setPageOrient(o) {
   let el = document.getElementById('pageorient');
   if (!el) { el = document.createElement('style'); el.id = 'pageorient'; document.head.appendChild(el); }
-  el.textContent = '@page{size:' + (o === 'landscape' ? '297mm 210mm' : '210mm 297mm') + ';margin:8mm}';
+  el.textContent = '@page{size:' + (o === 'landscape' ? '297mm 210mm' : '210mm 297mm') + ';margin:0}'
+    + 'html,body{margin:0!important;padding:0!important;background:#fff!important}';
 }
 
 routes.paper = () => {
@@ -1440,6 +1479,12 @@ routes.paper = () => {
     <button class="btn btn-ghost sm" data-act="goto" data-to="#gen">المولّد</button>
     <button class="btn btn-ghost sm" data-act="goto" data-to="#student">نسخة للطلاب</button>
   </div>
+  <div class="rowbtns noprint" style="margin-bottom:10px">
+    <span class="tiny" style="align-self:center;color:#71766b">حجم المعاينة:</span>
+    <button class="chip" data-act="pezoom" data-u="fit" aria-pressed="true">ملاءمة</button>
+    <button class="chip" data-act="pezoom" data-u="1" aria-pressed="false">100%</button>
+    <button class="chip" data-act="pezoom" data-u="2" aria-pressed="false">200%</button>
+  </div>
   ${p.warns && p.warns.length ? `<div class="warnline noprint">${p.warns.join(' · ')}</div>` : ''}
   <div class="paperwrap">${paperHTML(p, 'paper')}</div>
   <div class="rowbtns noprint">
@@ -1448,36 +1493,8 @@ routes.paper = () => {
   <div class="savenote noprint">لو مش عايز تسجل الاستخدام، اطبع أو نزّل Word على طول</div>`;
 };
 
-function flowSample() {
-  const paper = document.querySelector('.paper.sample');
-  if (!paper) return;
-  const left = paper.querySelector('.frame.left');
-  const spill = left && left.querySelector('.spill');
-  const stream = paper.querySelector('.frame.right .qstream');
-  const sign = left && left.querySelector('.signbox');
-  if (!spill || !stream || !sign) return;
-  if (spill.childElementCount) return;
-  const band = stream.firstElementChild;
-  if (!band || !band.classList.contains('sband')) return;
-  const firstQ = band.nextElementSibling;
-  if (!firstQ || !firstQ.classList.contains('qq')) return;
-  const lb = left.getBoundingClientRect(), st = spill.getBoundingClientRect().top;
-  const avail = lb.bottom - st - 22;
-  const need = band.getBoundingClientRect().height + firstQ.getBoundingClientRect().height + 10;
-  if (!(avail > 110 && need <= avail)) return;
-  const limit = lb.bottom - 22;
-  spill.appendChild(band); spill.appendChild(firstQ);
-  for (let i = 0; i < 4; i++) {
-    const next = stream.firstElementChild;
-    if (!next || !next.classList.contains('qq')) break;
-    const h = next.getBoundingClientRect().height + 4;
-    const bottom = spill.getBoundingClientRect().bottom + h;
-    if (bottom > limit) break;
-    spill.appendChild(next);
-  }
-}
-routes.after_paper = () => { if (UI.paper) { setPageOrient(UI.paper.orientation); requestAnimationFrame(flowSample); } };
-routes.after_key = () => { if (UI.paper) setPageOrient(UI.paper.orientation); };
+routes.after_paper = () => { if (UI.paper) { setPageOrient(UI.paper.orientation); peMountAll(); } };
+routes.after_key = () => { if (UI.paper) { setPageOrient(UI.paper.orientation); peMountAll(); } };
 
 routes.key = () => {
   const p = UI.paper;
@@ -1489,8 +1506,15 @@ routes.key = () => {
   </div>
   <div class="rowbtns noprint" style="margin-bottom:10px">
     <button class="btn sm" data-act="printkey">طباعة / PDF</button>
+    <button class="btn btn-ghost sm" data-act="pdfpaper">تحميل PDF</button>
     <button class="btn btn-ghost sm" data-act="wordkey">تنزيل Word</button>
     <button class="btn btn-ghost sm" data-act="goto" data-to="#paper">الورقة</button>
+  </div>
+  <div class="rowbtns noprint" style="margin-bottom:10px">
+    <span class="tiny" style="align-self:center;color:#71766b">حجم المعاينة:</span>
+    <button class="chip" data-act="pezoom" data-u="fit" aria-pressed="true">ملاءمة</button>
+    <button class="chip" data-act="pezoom" data-u="1" aria-pressed="false">100%</button>
+    <button class="chip" data-act="pezoom" data-u="2" aria-pressed="false">200%</button>
   </div>
   <div class="paperwrap">${paperHTML(p, 'key')}</div>`;
 };
@@ -1598,11 +1622,11 @@ routes.bookletpaper = () => {
     <button class="btn btn-ghost sm" data-act="wordbooklet">تنزيل Word</button>
     <button class="btn btn-ghost sm" data-act="goto" data-to="#booklet">المولّد</button>
   </div>
-  <div class="paperwrap">${paperHTML(b, 'paper')}${b.withKey ? `<div class="pagebreak"></div>${paperHTML(b, 'key')}` : ''}</div>
+  <div class="paperwrap">${paperHTML(b, 'paper')}${b.withKey ? paperHTML(b, 'key') : ''}</div>
   ${b.withKey ? `<div class="noprint noteline" style="margin-top:8px">مفتاح الإجابة جاي في آخر نفس الملف بعد الأسئلة (صفحة لوحده).</div>` : ''}`;
 };
 
-routes.after_bookletpaper = () => { if (UI.booklet) setPageOrient('portrait'); };
+routes.after_bookletpaper = () => { setPageOrient('portrait'); peMountAll(); };
 
 routes.packs = () => `
   <div class="page-head">
@@ -1822,6 +1846,12 @@ routes.after_more = () => {
 
 /* ---------- أفعال إضافية ---------- */
 const ACT3 = {
+  pezoom(d) {
+    const z = d.u || 'fit';
+    $$('.pe-doc').forEach(el => el.setAttribute('data-zoom', z));
+    peFitAll();
+    $$('[data-act="pezoom"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.u === z));
+  },
   bunit(d) { const u = d.u || ''; if (!u) UI.bk.units.clear(); else if (UI.bk.units.has(u)) UI.bk.units.delete(u); else UI.bk.units.add(u); route(); },
   blesson(d) { const u = d.u || ''; if (!u) UI.bk.lessons.clear(); else if (UI.bk.lessons.has(u)) UI.bk.lessons.delete(u); else UI.bk.lessons.add(u); route(); },
   btype(d) { const u = d.u || ''; if (!u) UI.bk.types.clear(); else if (UI.bk.types.has(u)) UI.bk.types.delete(u); else UI.bk.types.add(u); route(); },
@@ -1942,6 +1972,12 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-quick').addEventListener('click', () => go('#add'));
   route();
   try { if (typeof autoSyncOnBoot === 'function') autoSyncOnBoot(); } catch (e) {}
+  /* لو الخط لسه بيتحمّل، أعيد قياس البلوكات بعد ما يجهز (القياسات بتتغير مع الخط) */
+  try {
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => { if ($$('.pe-doc[data-pe]').length) peMountAll(); });
+    }
+  } catch (e) {}
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js?v=20261231b').catch(() => {});
   }
